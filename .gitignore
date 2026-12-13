@@ -18,3 +18,6 @@ _selftest/
 .idea/
 .DS_Store
 Thumbs.db
+
+# 本地草稿（含个人材料，不入库）
+发送.txt
