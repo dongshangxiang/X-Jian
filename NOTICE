@@ -1,0 +1,25 @@
+X-Jian
+Copyright 2026 东上相
+
+This product includes software and a language specification developed by
+东上相 (Dong Shangxiang):
+
+  * the X-Jian language specification   (docs/SPEC.md)
+  * the reference compiler              (src/xjian2docx.py)
+  * the reference decompiler            (src/docx2xjian.py)
+
+Attribution requirement
+-----------------------
+The language name "X-Jian" (中文「简」), the file extension ".xjian", and the
+grammar defined in docs/SPEC.md are attributed to 东上相 as the language
+designer. If you redistribute this software, any derivative work, or a
+document format based on this specification, this NOTICE file — or an
+equivalent attribution naming 东上相 as the designer of X-Jian — must be
+preserved. This requirement follows from the CC BY 4.0 license that covers
+the specification; see LICENSE-SPEC.
+
+Trademark
+---------
+No trademark rights are granted. You may not use "X-Jian" as the name of a
+modified language, nor present a fork as the official X-Jian implementation,
+without written permission.

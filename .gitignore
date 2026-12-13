@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# PyInstaller 中间产物（exe 走 GitHub Releases，不进 git）
+build/
+dist/
+*.spec
+bin/*.exe
+
+# 本地验证 / 草稿，不入库
+_verify/
+_split/
+_selftest/
+
+# 编辑器
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

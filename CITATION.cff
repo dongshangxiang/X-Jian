@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use X-Jian (the language or the tools) in your work, please cite it as below."
+title: "X-Jian: a plain-text DSL for Word documents"
+abstract: >-
+  X-Jian (.xjian) is a plain-text markup language that describes Word document
+  layout, together with a reference compiler (xjian2docx) and decompiler
+  (docx2xjian). One document is one UTF-8 text file, so it can be authored,
+  diffed and rewritten by both humans and AI agents, and rendered
+  deterministically to .docx. Designed by 东上相.
+type: software
+authors:
+  - name: "东上相"
+license: Apache-2.0
+version: "1.0.0"
+date-released: "2026-12-13"
+keywords:
+  - docx
+  - word
+  - markup-language
+  - dsl
+  - plain-text
+  - ai-agent
+  - x-jian
