@@ -10,7 +10,7 @@ abstract: >-
 type: software
 authors:
   - name: "东上相"
-license: Apache-2.0
+license: BSD-3-Clause
 version: "1.0.0"
 date-released: "2026-12-13"
 keywords:

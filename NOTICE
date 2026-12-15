@@ -8,15 +8,18 @@ This product includes software and a language specification developed by
   * the reference compiler              (src/xjian2docx.py)
   * the reference decompiler            (src/docx2xjian.py)
 
-Attribution requirement
------------------------
-The language name "X-Jian" (中文「简」), the file extension ".xjian", and the
+Attribution (required)
+----------------------
+X-Jian is released under the BSD 3-Clause License, the same license as
+Markdown, with an explicit attribution clause (see LICENSE). You may use,
+modify, redistribute and sell X-Jian freely, but anything that uses it —
+the language, its specification (docs/SPEC.md), its skill files (skills/),
+or the reference implementation (src/) — must keep the copyright notice
+above and credit 东上相 (Dong Shangxiang) as the author and designer of
+X-Jian, in the documentation, an "about" screen, or another reasonable
+place. The language name "X-Jian", the file extension ".xjian", and the
 grammar defined in docs/SPEC.md are attributed to 东上相 as the language
-designer. If you redistribute this software, any derivative work, or a
-document format based on this specification, this NOTICE file — or an
-equivalent attribution naming 东上相 as the designer of X-Jian — must be
-preserved. This requirement follows from the CC BY 4.0 license that covers
-the specification; see LICENSE-SPEC.
+designer.
 
 Trademark
 ---------

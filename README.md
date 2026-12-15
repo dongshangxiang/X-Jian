@@ -1,12 +1,12 @@
-# X-Jian · 简
+# X-Jian
 
-**用纯文本写 Word。**
+**专为 AI 与人类设计的 Word 极简标记语言。**
 
-X-Jian（`.xjian`）是一种描述 Word 版式的纯文本标记语言，配一对双向工具：`.xjian` → `.docx` 编译，`.docx` → `.xjian` 反编译。
+X-Jian（`.xjian`）是一种轻量级纯文本标记语言，把纯文本直接编译为排版精美的 `.docx`。它填的是三种方案之间的夹缝：Markdown 排版能力弱、JSON/XML 嵌套复杂、HTML 冗余昂贵。
 
-> X-Jian is a plain-text DSL for Word documents. `xjian2docx` compiles it; `docx2xjian` turns an existing `.docx` back into editable text. A `.docx` is a binary zip; a `.xjian` is one UTF-8 file your AI agent can read, diff and rewrite.
+> **X-Jian** is a minimal, plain-text markup language for Word documents — designed for both humans and AI agents. One `.xjian` file compiles straight to a typeset `.docx`, covering what Markdown cannot express and what JSON/XML/HTML express at far too high a cost.
 
-**语言设计者：东上相** ｜ code: Apache-2.0 · spec: CC BY 4.0
+**语言设计者：东上相** ｜ license: BSD 3-Clause（与 Markdown 相同）
 
 ---
 
@@ -56,8 +56,12 @@ docx2xjian 我的报告.docx -o 我的报告.xjian
 
 ## 为什么再造一门语言
 
-- `.docx` 是二进制包：AI 改一个字要重写整个文件，`diff` 出来的全是乱码。
-- Markdown 能写正文，写不了页边距、页眉页脚页码、三线表、浮动图片。
+| 方案 | 问题 |
+| --- | --- |
+| Markdown | 排版能力弱：没有页边距、页眉页脚页码、三线表、浮动图、分栏分节 |
+| JSON / XML | 结构能表达，但人写不动、AI 生成冗长，`diff` 全是括号 |
+| HTML / OOXML | 能精确控制，但一个标题要几十行，生成成本高、可读性差 |
+| 直接改 `.docx` | 二进制包：改一个字要重写整个文件，`diff` 出来全是乱码 |
 
 X-Jian 补的是中间这层——**版式完整、纯文本、可 diff、可被程序确定性渲染**：
 
@@ -134,13 +138,12 @@ x-jian/
 
 X-Jian 的语法、`.xjian` 扩展名与语义定义由 **东上相** 设计。
 
-如果你在论文、产品或衍生项目里使用它，请按 [CITATION.cff](CITATION.cff) 引用。规范文本采用 CC BY 4.0——**可以随便用、随便改、随便商用，但署名是强制条件**。
+如果你在论文、产品或衍生项目里使用它，请按 [CITATION.cff](CITATION.cff) 引用。X-Jian 采用与 Markdown 相同的 **BSD 3-Clause** 协议，并加了明确的署名条款：**可以随便用、随便改、随便商用，但必须署名「X-Jian 由东上相设计」**（文档、关于页等合理位置即可）。
 
 ## License
 
 | 对象 | 许可 |
 | --- | --- |
-| 代码（`src/`、`build_exe.bat`） | [Apache-2.0](LICENSE)（含 NOTICE 署名保留条款） |
-| 规范（`docs/SPEC.md`、`skills/`） | [CC BY 4.0](LICENSE-SPEC) |
+| 全部（代码 `src/`、规范 `docs/SPEC.md`、`skills/`） | [BSD 3-Clause + 署名条款](LICENSE)（与 Markdown 相同） |
 
-衍生作品可以自由使用与修改，但不得声称自己是 X-Jian 的设计者或官方实现——见 [NOTICE](NOTICE)。
+衍生作品可以自由使用、修改与商用，但**必须署名东上相为 X-Jian 的作者与设计者**，且不得声称自己是 X-Jian 的设计者或官方实现——见 [NOTICE](NOTICE)。

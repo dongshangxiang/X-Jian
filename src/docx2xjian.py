@@ -78,6 +78,22 @@ class Decompiler:
         self.lines = []
         self.notes = []
         self.xjian_path = None
+        self._style_cache = {}
+        self._sd_cache = {}
+        self._runs_cache = {}
+
+    def pstyle(self, p):
+        pPr = p._p.find(qn('w:pPr'))
+        sid = ''
+        if pPr is not None:
+            ps = pPr.find(qn('w:pStyle'))
+            if ps is not None:
+                sid = ps.get(qn('w:val')) or ''
+        st = self._style_cache.get(sid)
+        if st is None:
+            st = p.style
+            self._style_cache[sid] = st
+        return st
 
     def run(self):
         self.emit_page_setup(self.doc.sections[0])
@@ -330,7 +346,7 @@ class Decompiler:
                 P = self.para_props(obj)
                 R = self.pick_base(self.collect_runs(obj))
                 weight = len(obj.text or '')
-                candidates.append((self.freeze(P), self.freeze_run(R), P, R, obj.style.name or '', weight))
+                candidates.append((self.freeze(P), self.freeze_run(R), P, R, self.pstyle(obj).name or '', weight))
         baseP, baseR = {}, {}
         if candidates:
             def pick(pool):
@@ -398,7 +414,7 @@ class Decompiler:
         if not body:
             self.lines.append('<空行>')
             return
-        style_name = p.style.name or ''
+        style_name = self.pstyle(p).name or ''
         blockname = BLOCK_FOR_STYLE.get(style_name)
         if blockname:
             bP, bR = self.preset_PR(style_name)
@@ -419,7 +435,7 @@ class Decompiler:
         pPr = p._p.find(qn('w:pPr'))
         if pPr is not None and pPr.find(qn('w:numPr')) is not None:
             return True
-        name = p.style.name or ''
+        name = self.pstyle(p).name or ''
         return 'List' in name
 
     def list_kind(self, p):
@@ -544,21 +560,21 @@ class Decompiler:
             tags.append('<%s>' % base['font'])
         if base.get('size'):
             tags.append('<%spt>' % fmt_num(base['size']))
-        tags.append('<%s>' % (props['align'] or '居左'))
-        if props['first'] is None:
+        tags.append('<%s>' % (props.get('align') or '居左'))
+        if props.get('first') is None:
             tags.append('<缩进0>')
         else:
             kind, v = props['first']
             tags.append('<缩进%s>' % fmt_num(v) if kind == 'chars' else '<缩进%scm>' % fmt_num(v))
-        if props['hanging']:
+        if props.get('hanging'):
             tags.append('<悬挂%s>' % fmt_num(props['hanging'][1]))
-        if props['left']:
+        if props.get('left'):
             kind, v = props['left']
             tags.append('<左距%s>' % (fmt_num(v) if kind == 'chars' else '%scm' % fmt_num(v)))
-        if props['right']:
+        if props.get('right'):
             kind, v = props['right']
             tags.append('<右距%s>' % (fmt_num(v) if kind == 'chars' else '%scm' % fmt_num(v)))
-        if props['line']:
+        if props.get('line'):
             kind, v = props['line']
             if kind == 'multiple':
                 tags.append('<行距%s>' % fmt_num(v))
@@ -566,10 +582,10 @@ class Decompiler:
                 tags.append('<行距:固定%spt>' % fmt_num(v))
             else:
                 tags.append('<行距:最小值%spt>' % fmt_num(v))
-        if props['before']:
+        if props.get('before'):
             kind, v = props['before']
             tags.append('<段前%s%s>' % (fmt_num(v), '行' if kind == 'line' else 'pt'))
-        if props['after']:
+        if props.get('after'):
             kind, v = props['after']
             tags.append('<段后%s%s>' % (fmt_num(v), '行' if kind == 'line' else 'pt'))
         tags += self.run_tags(base)
@@ -596,8 +612,11 @@ class Decompiler:
 
     # ---- runs ----
     def collect_runs(self, p):
+        cached = self._runs_cache.get(p._p)
+        if cached is not None:
+            return cached
         out = []
-        sd = self.style_run_defaults(p.style)
+        sd = self.style_run_defaults(self.pstyle(p))
         for r in p.runs:
             st = self.run_style(r)
             self.fill_from(st, sd)
@@ -624,6 +643,7 @@ class Decompiler:
             txt = r.text
             if txt:
                 out.append({'text': txt, 'style': st})
+        self._runs_cache[p._p] = out
         return out
 
     def run_style(self, r):
@@ -651,6 +671,9 @@ class Decompiler:
         return st
 
     def style_run_defaults(self, style):
+        cached = self._sd_cache.get(id(style))
+        if cached is not None:
+            return cached
         d = dict(font=None, size=None, color=None, bold=False, italic=False,
                  underline=False, strike=False, sup=False, sub=False)
         seen = set()
@@ -676,6 +699,7 @@ class Decompiler:
             if d['font'] is None and f.name:
                 d['font'] = f.name
             s = s.base_style
+        self._sd_cache[id(style)] = d
         return d
 
     def fill_from(self, st, defaults):
@@ -910,7 +934,7 @@ class Decompiler:
                     fill = v.upper()
         chunk = []
         for p in cell.paragraphs:
-            sd = self.style_run_defaults(p.style)
+            sd = self.style_run_defaults(self.pstyle(p))
             for r in p.runs:
                 st = self.run_style(r)
                 self.fill_from(st, sd)
