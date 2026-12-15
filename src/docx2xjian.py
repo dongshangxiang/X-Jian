@@ -318,6 +318,10 @@ class Decompiler:
         if P.get('after') and P.get('after') != baseP.get('after'):
             k, v = P['after']
             tags.append('<段后%s%s>' % (fmt_num(v), '行' if k == 'line' else 'pt'))
+        border_keys = ('border_top', 'border_bottom', 'border_left', 'border_right')
+        bdiff = {k: bool(P.get(k)) and not bool(baseP.get(k)) for k in border_keys}
+        if any(bdiff.values()):
+            tags += self.border_tags(bdiff)
         if R.get('font') and R.get('font') != baseR.get('font'):
             tags.append('<%s>' % R['font'])
         if R.get('size') and R.get('size') != baseR.get('size'):
@@ -459,7 +463,8 @@ class Decompiler:
             return None
         for num in numbering.findall(qn('w:num')):
             if _val(num, 'w:numId') == str(numid):
-                ab = _val(num, 'w:abstractNumId')
+                ab_el = num.find(qn('w:abstractNumId'))
+                ab = _val(ab_el, 'w:val') if ab_el is not None else _val(num, 'w:abstractNumId')
                 for an in numbering.findall(qn('w:abstractNum')):
                     if _val(an, 'w:abstractNumId') == ab:
                         lvl = an.find(qn('w:lvl'))
@@ -497,7 +502,8 @@ class Decompiler:
     # ---- 段落属性 ----
     def para_props(self, p):
         props = dict(align=None, first=None, left=None, right=None, hanging=None,
-                     line=None, before=None, after=None)
+                     line=None, before=None, after=None,
+                     border_top=False, border_bottom=False, border_left=False, border_right=False)
         pPr = p._p.find(qn('w:pPr'))
         if pPr is None:
             return props
@@ -552,7 +558,36 @@ class Decompiler:
                 props['after'] = ('line', int(al) / 100)
             elif aa is not None:
                 props['after'] = ('pt', int(aa) / 20)
+        pBdr = pPr.find(qn('w:pBdr'))
+        if pBdr is not None:
+            for key, edges in (('border_top', ('top',)),
+                               ('border_bottom', ('bottom',)),
+                               ('border_left', ('left', 'start')),
+                               ('border_right', ('right', 'end'))):
+                for edge in edges:
+                    e = pBdr.find(qn('w:' + edge))
+                    if e is None:
+                        continue
+                    val = _val(e, 'w:val')
+                    if val and val not in ('nil', 'none'):
+                        props[key] = True
+                        break
         return props
+
+    def border_tags(self, props):
+        keys = ('border_top', 'border_bottom', 'border_left', 'border_right')
+        if all(props.get(k) for k in keys):
+            return ['<外框线>']
+        tags = []
+        if props.get('border_top'):
+            tags.append('<上框线>')
+        if props.get('border_bottom'):
+            tags.append('<下框线>')
+        if props.get('border_left'):
+            tags.append('<左框线>')
+        if props.get('border_right'):
+            tags.append('<右框线>')
+        return tags
 
     def header_tags(self, props, base):
         tags = []
@@ -588,6 +623,7 @@ class Decompiler:
         if props.get('after'):
             kind, v = props['after']
             tags.append('<段后%s%s>' % (fmt_num(v), '行' if kind == 'line' else 'pt'))
+        tags += self.border_tags(props)
         tags += self.run_tags(base)
         return tags
 

@@ -47,6 +47,10 @@ FONTS = {
 CJK_FONTS = {
     '宋体', '黑体', '仿宋', '楷体', '微软雅黑', '等线', '仿宋_GB2312', '楷体_GB2312',
 }
+MONO_FONTS = {
+    'Consolas', 'Courier New', 'Courier', 'Monaco', 'Menlo', 'Lucida Console',
+    'Cascadia Code', 'Cascadia Mono', 'JetBrains Mono', 'Source Code Pro', 'Fira Code',
+}
 BLOCKNAMES = {'大标题', '一级标题', '二级标题', '三级标题', '正文', '引用',
               '图注', '表注', '页眉', '页脚'}
 SETTING_PREFIX = ('纸张大小', '页边距', '方向', '横向', '纵向', '页眉距',
@@ -60,7 +64,7 @@ RUNKEYS = {'font', 'size_pt', 'color', 'bold', 'italic', 'underline',
            'strike', 'sup', 'sub'}
 PARAKEYS = {'align', 'first_indent', 'hanging', 'left_indent', 'right_indent',
             'line_spacing', 'space_before', 'space_after', 'char_spacing',
-            'shading', 'border_bottom'}
+            'shading', 'border_top', 'border_bottom', 'border_left', 'border_right'}
 
 PRESETS = {
     '大标题':   {'align': 'center', 'bold': True, 'size_pt': 22, 'font': '黑体'},
@@ -275,7 +279,14 @@ def interpret_style_tag(tag, props):
     if t in ('下框线', '下边框'):
         props['border_bottom'] = True; return
     if t in ('上框线', '上边框'):
-        props['border_bottom'] = props.get('border_bottom'); return
+        props['border_top'] = True; return
+    if t in ('左框线', '左边框'):
+        props['border_left'] = True; return
+    if t in ('右框线', '右边框'):
+        props['border_right'] = True; return
+    if t in ('外框线', '外边框'):
+        props['border_top'] = True; props['border_bottom'] = True
+        props['border_left'] = True; props['border_right'] = True; return
     # 其它未知，忽略
 
 
@@ -291,7 +302,8 @@ KNOWN_STYLE_EXACT = {
 }
 KNOWN_STYLE_PREFIXES = (
     '首行缩进', '缩进', '悬挂', '左缩进', '左距', '右缩进', '右距',
-    '行距', '段前', '段后', '字间距', '底纹', '下框线', '上框线', '外框线',
+    '行距', '段前', '段后', '字间距', '底纹',
+    '下框线', '上框线', '左框线', '右框线', '外框线',
     '合并', '列宽',
 )
 
@@ -1139,6 +1151,88 @@ def wrap_key(v):
     return 'square'
 
 
+
+# ----------------------------------------------------------------------------
+# OOXML 子元素顺序（WordprocessingML schema sequence）
+# python-docx 的部分 API 与手写 append 会把 pPr/tblPr/tblBorders 的 child 顺序
+# 写反；Word/WPS 容错能打开，但严格校验（如 officecli validate）会报 schema 错。
+# 保存前对 document/header/footer 统一做稳定重排，保证输出符合 schema 顺序。
+# ----------------------------------------------------------------------------
+OOXML_ORDER = {
+    'pPr': [
+        'pStyle', 'keepNext', 'keepLines', 'pageBreakBefore', 'framePr',
+        'widowControl', 'numPr', 'suppressLineNumbers', 'pBdr', 'shd', 'tabs',
+        'suppressAutoHyphens', 'kinsoku', 'wordWrap', 'overflowPunct',
+        'topLinePunct', 'autoSpaceDE', 'autoSpaceDN', 'bidi', 'adjustRightInd',
+        'snapToGrid', 'spacing', 'ind', 'contextualSpacing', 'mirrorIndents',
+        'suppressOverlap', 'jc', 'textDirection', 'textAlignment',
+        'textboxTightWrap', 'outlineLvl', 'divId', 'cnfStyle', 'rPr', 'sectPr',
+        'pPrChange',
+    ],
+    'rPr': [
+        'rStyle', 'rFonts', 'b', 'bCs', 'i', 'iCs', 'caps', 'smallCaps',
+        'strike', 'dstrike', 'outline', 'shadow', 'emboss', 'imprint',
+        'noProof', 'snapToGrid', 'vanish', 'webHidden', 'color', 'spacing',
+        'w', 'kern', 'position', 'sz', 'szCs', 'highlight', 'u', 'effect',
+        'bdr', 'shd', 'fitText', 'vertAlign', 'rtl', 'cs', 'em', 'lang',
+        'eastAsianLayout', 'specVanish', 'oMath', 'rPrChange',
+    ],
+    'tblPr': [
+        'tblStyle', 'tblpPr', 'tblOverlap', 'bidiVisual',
+        'tblStyleRowBandSize', 'tblStyleColBandSize', 'tblW', 'jc',
+        'tblCellSpacing', 'tblInd', 'tblBorders', 'shd', 'tblLayout',
+        'tblCellMar', 'tblLook', 'tblCaption', 'tblDescription', 'tblPrChange',
+    ],
+    'tblBorders': [
+        'top', 'left', 'start', 'bottom', 'right', 'end', 'insideH', 'insideV',
+    ],
+    'pBdr': ['top', 'left', 'bottom', 'right', 'between', 'bar'],
+    'tcBorders': [
+        'top', 'left', 'start', 'bottom', 'right', 'end', 'insideH', 'insideV',
+        'tl2br', 'tr2bl',
+    ],
+    'trPr': [
+        'cnfStyle', 'divId', 'gridBefore', 'gridAfter', 'wBefore', 'wAfter',
+        'cantSplit', 'trHeight', 'tblHeader', 'tblCellSpacing', 'jc', 'hidden',
+        'ins', 'del', 'trPrChange',
+    ],
+    'tcPr': [
+        'cnfStyle', 'tcW', 'gridSpan', 'hMerge', 'vMerge', 'tcBorders', 'shd',
+        'noWrap', 'tcMar', 'textDirection', 'tcFitText', 'vAlign', 'hideMark',
+        'headers', 'cellIns', 'cellDel', 'cellMerge', 'tcPrChange',
+    ],
+    'sectPr': [
+        'headerReference', 'footerReference', 'footnotePr', 'endnotePr', 'type',
+        'pgSz', 'pgMar', 'paperSrc', 'pgBorders', 'lnNumType', 'pgNumType',
+        'cols', 'formProt', 'vAlign', 'noEndnote', 'titlePg', 'textDirection',
+        'bidi', 'rtlGutter', 'docGrid', 'printerSettings', 'sectPrChange',
+    ],
+    'tblGrid': ['gridCol'],
+}
+
+
+def _local_name(tag):
+    if not isinstance(tag, str):
+        return ''
+    return tag.rsplit('}', 1)[-1]
+
+
+def _normalize_ooxml_tree(el):
+    seq = OOXML_ORDER.get(_local_name(el.tag))
+    if seq:
+        order = {name: i for i, name in enumerate(seq)}
+        children = list(el)
+        if len(children) > 1:
+            indexed = list(enumerate(children))
+            indexed.sort(key=lambda pair: (order.get(_local_name(pair[1].tag), len(order)), pair[0]))
+            for child in children:
+                el.remove(child)
+            for _, child in indexed:
+                el.append(child)
+    for child in list(el):
+        _normalize_ooxml_tree(child)
+
+
 # ----------------------------------------------------------------------------
 # 渲染器
 # ----------------------------------------------------------------------------
@@ -1167,6 +1261,17 @@ class Renderer:
                 self._render_hf_into(sec, self.header_node)
             if self.footer_node:
                 self._render_hf_into(sec, self.footer_node)
+
+    def normalize_ooxml(self):
+        """保存前重排 pPr/tblPr/tblBorders 等子元素，满足 WordprocessingML schema 顺序。"""
+        roots = [self.doc.element]
+        for sec in self.doc.sections:
+            for hf in (sec.header, sec.footer):
+                el = getattr(hf, '_element', None)
+                if el is not None:
+                    roots.append(el)
+        for root in roots:
+            _normalize_ooxml_tree(root)
 
     def current_section(self):
         return self.doc.sections[-1]
@@ -1459,6 +1564,30 @@ class Renderer:
             shd.set(qn('w:color'), 'auto')
             shd.set(qn('w:fill'), base['shading'])
             p._p.get_or_add_pPr().append(shd)
+        # 段落框线（下框线/上框线/左框线/右框线/外框线）：真正写入 w:pBdr
+        border_edges = (('top', 'border_top'), ('left', 'border_left'),
+                        ('bottom', 'border_bottom'), ('right', 'border_right'))
+        if any(base.get(k) for _, k in border_edges):
+            pPr = p._p.get_or_add_pPr()
+            pBdr = pPr.find(qn('w:pBdr'))
+            if pBdr is None:
+                pBdr = OxmlElement('w:pBdr')
+                for edge, key in border_edges:
+                    if base.get(key):
+                        bd = OxmlElement('w:' + edge)
+                        bd.set(qn('w:val'), 'single')
+                        bd.set(qn('w:sz'), '6')
+                        bd.set(qn('w:space'), '1')
+                        bd.set(qn('w:color'), 'auto')
+                        pBdr.append(bd)
+                pPr.append(pBdr)
+        # 等宽字体（代码块）关闭网格对齐，避免中文文档网格把代码行距/基线拉歪
+        if base.get('font') in MONO_FONTS:
+            pPr = p._p.get_or_add_pPr()
+            if pPr.find(qn('w:snapToGrid')) is None:
+                snap = OxmlElement('w:snapToGrid')
+                snap.set(qn('w:val'), '0')
+                pPr.append(snap)
 
     def apply_run(self, r, rp, default_size_pt):
         if rp.get('font'):
@@ -1923,6 +2052,7 @@ def compile_tw(text, out_path, base_dir=None, source_path=None):
     # 图片等外部资源按 .xjian 所在目录解析；未给出时退回输出目录
     renderer = Renderer(base_dir=base_dir or os.path.dirname(os.path.abspath(out_path)))
     renderer.render(nodes)
+    renderer.normalize_ooxml()
     renderer.doc.save(out_path)
     return renderer
 
