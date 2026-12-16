@@ -54,7 +54,7 @@ MONO_FONTS = {
 BLOCKNAMES = {'大标题', '一级标题', '二级标题', '三级标题', '正文', '引用',
               '图注', '表注', '页眉', '页脚'}
 SETTING_PREFIX = ('纸张大小', '页边距', '方向', '横向', '纵向', '页眉距',
-                  '页脚距', '装订线', '分栏')
+                  '页脚距', '装订线', '分栏', '行网格', '网格行距')
 SELFTAGS = {'分页', '水平线', '目录', '空行'}
 PAGE_SIZES = {  # cm (width, height)
     'A4': (21.0, 29.7), 'A3': (29.7, 42.0), 'A5': (14.8, 21.0),
@@ -328,10 +328,13 @@ def is_known_style_tag(tag):
 
 
 def split_indent(line):
-    m = re.match(r'[ \t]*(·+)(.*)$', line)
+    """返回 (前导空白字符串, 其余内容)。1 个 · = 4 个空格，也支持直接写空格/Tab。"""
+    m = re.match(r'^([ \t·]*)(.*)$', line)
     if not m:
-        return 0, line
-    return len(m.group(1)), m.group(2)
+        return '', line
+    prefix, rest = m.group(1), m.group(2)
+    spaces = prefix.replace('\t', '    ').replace('·', '    ')
+    return spaces, rest
 
 
 CLOSE_RE = re.compile(r'^</\s*([^>]*?)\s*>$')
@@ -513,12 +516,12 @@ class Parser:
 
         # 普通段落
         lineno = self.i + 1
-        indent_n, rest = split_indent(line)
+        indent, rest = split_indent(line)
         body = rest.strip()
         self.i += 1
         runs = self.parse_inline(body, lineno)
-        if indent_n and body:
-            runs = [{'text': ' ' * (4 * indent_n), 'props': {}}] + runs
+        if indent and body:
+            runs = [{'text': indent, 'props': {}}] + runs
         return {'type': 'para', 'runs': runs}
 
     def _selftag_node(self, name):
@@ -553,6 +556,8 @@ class Parser:
                 props['footer_dist'] = tt.split(':', 1)[1].strip()
             elif tt.startswith('装订线'):
                 props['gutter'] = tt.split(':', 1)[1].strip()
+            elif tt.startswith(('行网格', '网格行距')):
+                props['grid_line'] = tt.split(':', 1)[1].strip() if ':' in tt else ''
             elif tt.startswith('分栏'):
                 m = re.search(r'(\d+)', tt)
                 if m:
@@ -641,12 +646,12 @@ class Parser:
         if has_text:
             # 行内覆盖段落
             lineno = self.i + 1
-            indent_n, rest = split_indent(line)
+            indent, rest = split_indent(line)
             body = rest.strip()
             self.i += 1
             runs = self.parse_inline(body, lineno)
-            if indent_n and body:
-                runs = [{'text': ' ' * (4 * indent_n), 'props': {}}] + runs
+            if indent and body:
+                runs = [{'text': indent, 'props': {}}] + runs
             return {'type': 'para', 'runs': runs}
         # 多行覆盖作用域
         return self.parse_block(override_tags=tags)
@@ -701,6 +706,8 @@ class Parser:
                 props['paper'] = ww.split(':', 1)[-1]
             elif ww.startswith('页边距'):
                 props['margin'] = ww.split(':', 1)[-1]
+            elif ww.startswith(('行网格', '网格行距')):
+                props['grid_line'] = ww.split(':', 1)[-1]
             else:
                 if not is_known_style_tag(ww):
                     warn('未知样式标签 <%s>（已忽略）%s' % (ww, escape_hint(ww)), start)
@@ -832,6 +839,7 @@ class Parser:
         return {'type': 'table', 'align': props.get('align'),
                 'border': props.get('border'), 'widths': widths,
                 'sections': sections, 'style': props.get('style'),
+                'caption_keep_next': bool(props.get('caption_keep_next')),
                 'run_props': run_props, 'para_props': para_props,
                 'section_props': section_props, 'line': start}
 
@@ -1056,6 +1064,8 @@ def parse_table_head(line):
                 props['border'] = w.split(':', 1)[-1] if ':' in w else ''
             elif w.startswith('样式'):
                 props['style'] = w.split(':', 1)[-1] if ':' in w else '论文'
+            elif w in ('题注同页', '题注保持同页'):
+                props['caption_keep_next'] = True
             else:
                 interpret_style_tag(w, props)
     return props
@@ -1239,10 +1249,38 @@ def _normalize_ooxml_tree(el):
 class Renderer:
     def __init__(self, base_dir=None):
         self.doc = Document()
+        self._set_default_doc_spacing()
         self.warnings = WARNINGS
         self.base_dir = base_dir or os.getcwd()
         self.header_node = None
         self.footer_node = None
+
+    def _set_default_doc_spacing(self):
+        """python-docx 默认模板 docDefaults 带 段后10pt / 1.15 行距（很松）。
+        这里改为 段前0 / 段后0 / 单倍行距，作为 X-Jian 的常用默认。"""
+        styles = self.doc.styles.element
+        dd = styles.find(qn('w:docDefaults'))
+        if dd is None:
+            dd = OxmlElement('w:docDefaults')
+            styles.insert(0, dd)
+        ppd = dd.find(qn('w:pPrDefault'))
+        if ppd is None:
+            ppd = OxmlElement('w:pPrDefault')
+            dd.append(ppd)
+        ppr = ppd.find(qn('w:pPr'))
+        if ppr is None:
+            ppr = OxmlElement('w:pPr')
+            ppd.append(ppr)
+        sp = ppr.find(qn('w:spacing'))
+        if sp is None:
+            sp = OxmlElement('w:spacing')
+            ppr.append(sp)
+        for attr in list(sp.attrib):
+            del sp.attrib[attr]
+        sp.set(qn('w:before'), '0')
+        sp.set(qn('w:after'), '0')
+        sp.set(qn('w:line'), '240')
+        sp.set(qn('w:lineRule'), 'auto')
 
     # --- 顶层 ---
     def render(self, nodes):
@@ -1329,6 +1367,20 @@ class Renderer:
                 sec.gutter = Emu(to_emu(*nu))
         if p.get('columns'):
             self._set_columns(sec, p['columns'])
+        if p.get('grid_line'):
+            raw = str(p['grid_line']).strip().lower()
+            m = re.fullmatch(r'(\d+(?:\.\d+)?)\s*(pt|tw)?', raw)
+            if m:
+                pt = float(m.group(1))
+                if m.group(2) == 'tw':
+                    pt = pt / 20.0
+                sectPr = sec._sectPr
+                dg = sectPr.find(qn('w:docGrid'))
+                if dg is None:
+                    dg = OxmlElement('w:docGrid')
+                    sectPr.append(dg)
+                dg.set(qn('w:type'), 'lines')
+                dg.set(qn('w:linePitch'), str(int(round(pt * 20))))
 
     def _apply_margin(self, sec, margin):
         margin = margin.replace('：', ':')
@@ -1531,10 +1583,29 @@ class Renderer:
         if 'right_indent' in base:
             unit, v = base['right_indent']
             if unit == 'chars':
-                ind.set(qn('w:rightChars'), str(int(v * 100)))
+                ind.set(qn('w:rightChars'), str(int(v * size_pt * 20)))
                 ind.set(qn('w:right'), str(int(v * size_pt * 20)))
             else:
                 p.paragraph_format.right_indent = Emu(to_emu(unit, v))
+        # 等宽字体（代码块）：首行保持当前左距，超宽折行后的续行缩进 2 字符
+        if base.get('font') in MONO_FONTS and 'hanging' not in base:
+            hang_twips = int(round(2 * size_pt * 20))
+            left_twips = 0
+            if 'left_indent' in base:
+                unit, v = base['left_indent']
+                if unit == 'chars':
+                    left_twips = int(round(v * size_pt * 20))
+                elif unit == 'cm':
+                    left_twips = int(round(v * 567))
+                elif unit == 'pt':
+                    left_twips = int(round(v * 20))
+            for attr in ('firstLineChars', 'firstLine', 'hangingChars', 'hanging',
+                         'leftChars', 'startChars', 'left', 'start'):
+                key = qn('w:' + attr)
+                if key in ind.attrib:
+                    del ind.attrib[key]
+            ind.set(qn('w:left'), str(left_twips + hang_twips))
+            ind.set(qn('w:hanging'), str(hang_twips))
         # 行距
         if 'line_spacing' in base:
             kind, v = base['line_spacing']
@@ -1927,9 +1998,12 @@ class Renderer:
                     trPr.append(OxmlElement('w:tblHeader'))
         cap = node.get('caption')
         if cap:
-            for c in table.rows[-1].cells:
-                for cp0 in c.paragraphs:
-                    cp0.paragraph_format.keep_with_next = True
+            # 默认不设 keepNext（会在 Word 左边距画小方点）；需要题注与末行同页时用
+            # <表格 … 题注同页> 显式开启。
+            if node.get('caption_keep_next'):
+                for c in table.rows[-1].cells:
+                    for cp0 in c.paragraphs:
+                        cp0.paragraph_format.keep_with_next = True
             cap_base = dict(PRESETS.get('表注', {}))
             cap_base.update(cap.get('props', {}))
             for child in cap.get('children', []):

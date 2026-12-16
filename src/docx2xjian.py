@@ -81,6 +81,19 @@ class Decompiler:
         self._style_cache = {}
         self._sd_cache = {}
         self._runs_cache = {}
+        self._default_ppr = None
+        self._default_rpr = None
+        try:
+            dd = self.doc.styles.element.find(qn('w:docDefaults'))
+            if dd is not None:
+                rprd = dd.find(qn('w:rPrDefault'))
+                if rprd is not None:
+                    self._default_rpr = rprd.find(qn('w:rPr'))
+                pprd = dd.find(qn('w:pPrDefault'))
+                if pprd is not None:
+                    self._default_ppr = pprd.find(qn('w:pPr'))
+        except Exception:
+            pass
 
     def pstyle(self, p):
         pPr = p._p.find(qn('w:pPr'))
@@ -142,7 +155,26 @@ class Decompiler:
         right = emu_to_cm(sec.right_margin)
         cols = self.section_columns(sec)
         return dict(paper=paper, landscape=landscape, top=top, bottom=bot,
-                    left=left, right=right, cols=cols)
+                    left=left, right=right, cols=cols,
+                    grid_line=self.section_grid_line(sec))
+
+    def section_grid_line(self, sec):
+        sectPr = sec._sectPr
+        dg = sectPr.find(qn('w:docGrid'))
+        if dg is None:
+            return None
+        typ = _val(dg, 'w:type')
+        lp = _val(dg, 'w:linePitch')
+        try:
+            lp = int(lp) if lp is not None else None
+        except Exception:
+            lp = None
+        if not lp or lp <= 0:
+            return None
+        # 只保留特殊网格（lines 或非 360 的 linePitch）；默认 360 不必写
+        if typ == 'lines' or lp != 360:
+            return lp / 20.0
+        return None
 
     def section_columns(self, sec):
         sectPr = sec._sectPr
@@ -162,6 +194,8 @@ class Decompiler:
             parts.append('<页边距: 上下%scm, 左右%scm>' % (fmt_num(p['top']), fmt_num(p['left'])))
         if p['cols'] and p['cols'] > 1:
             parts.append('<分栏:%d>' % p['cols'])
+        if p.get('grid_line'):
+            parts.append('<行网格:%spt>' % fmt_num(p['grid_line']))
         self.lines.append(''.join(parts))
         self.lines.append('')
 
@@ -172,6 +206,8 @@ class Decompiler:
             seg.append('页边距:上下%scm' % fmt_num(p['top']))
         if p['cols'] and p['cols'] > 1:
             seg.append('分栏:%d' % p['cols'])
+        if p.get('grid_line'):
+            seg.append('行网格:%spt' % fmt_num(p['grid_line']))
         return '<%s>' % ' '.join(seg)
 
     def is_section_break(self, para):
@@ -304,20 +340,26 @@ class Decompiler:
         h = P.get('hanging')
         if h != baseP.get('hanging'):
             tags.append('<悬挂0>' if h is None else '<悬挂%s>' % fmt_num(h[1]))
-        if P.get('line') and P.get('line') != baseP.get('line'):
-            k, v = P['line']
-            if k == 'multiple':
-                tags.append('<行距%s>' % fmt_num(v))
-            elif k == 'exact':
-                tags.append('<行距:固定%spt>' % fmt_num(v))
+        if P.get('line') != baseP.get('line'):
+            if P.get('line'):
+                k, v = P['line']
+                if k == 'multiple':
+                    tags.append('<行距%s>' % fmt_num(v))
+                elif k == 'exact':
+                    tags.append('<行距:固定%spt>' % fmt_num(v))
+                else:
+                    tags.append('<行距:最小值%spt>' % fmt_num(v))
             else:
-                tags.append('<行距:最小值%spt>' % fmt_num(v))
-        if P.get('before') and P.get('before') != baseP.get('before'):
-            k, v = P['before']
-            tags.append('<段前%s%s>' % (fmt_num(v), '行' if k == 'line' else 'pt'))
-        if P.get('after') and P.get('after') != baseP.get('after'):
-            k, v = P['after']
-            tags.append('<段后%s%s>' % (fmt_num(v), '行' if k == 'line' else 'pt'))
+                tags.append('<行距1>')
+        for key, name in (('before', '段前'), ('after', '段后')):
+            pv, bv = P.get(key), baseP.get(key)
+            if pv == bv:
+                continue
+            if pv:
+                k, v = pv
+                tags.append('<%s%s%s>' % (name, fmt_num(v), '行' if k == 'line' else 'pt'))
+            else:
+                tags.append('<%s0>' % name)
         border_keys = ('border_top', 'border_bottom', 'border_left', 'border_right')
         bdiff = {k: bool(P.get(k)) and not bool(baseP.get(k)) for k in border_keys}
         if any(bdiff.values()):
@@ -405,10 +447,10 @@ class Decompiler:
         if not m:
             return text
         width = sum(4 if ch == '\t' else 1 for ch in m.group(0))
-        levels = width // 4
-        if levels <= 0:
+        levels, rem = divmod(width, 4)
+        if width <= 0:
             return text
-        return '·' * levels + text[m.end():]
+        return '·' * levels + ' ' * rem + text[m.end():]
 
     def emit_para_in_block(self, p, baseP, baseR):
         P = self.para_props(p)
@@ -500,15 +542,14 @@ class Decompiler:
         self.lines.append('</列表>')
 
     # ---- 段落属性 ----
-    def para_props(self, p):
-        props = dict(align=None, first=None, left=None, right=None, hanging=None,
-                     line=None, before=None, after=None,
-                     border_top=False, border_bottom=False, border_left=False, border_right=False)
-        pPr = p._p.find(qn('w:pPr'))
+    def _apply_ppr(self, pPr, props):
         if pPr is None:
-            return props
+            return
         jc = pPr.find(qn('w:jc'))
-        props['align'] = ALIGN_TAG.get(_val(jc, 'w:val'))
+        if jc is not None:
+            v = _val(jc, 'w:val')
+            if v:
+                props['align'] = ALIGN_TAG.get(v)
         ind = pPr.find(qn('w:ind'))
         if ind is not None:
             fc = _val(ind, 'w:firstLineChars')
@@ -572,6 +613,33 @@ class Decompiler:
                     if val and val not in ('nil', 'none'):
                         props[key] = True
                         break
+
+    def para_props(self, p):
+        props = dict(align=None, first=None, left=None, right=None, hanging=None,
+                     line=None, before=None, after=None,
+                     border_top=False, border_bottom=False, border_left=False, border_right=False)
+        # 1) docDefaults
+        self._apply_ppr(self._default_ppr, props)
+        # 2) 段落样式链（根 -> 当前）
+        chain = []
+        seen = set()
+        st = self.pstyle(p)
+        while st is not None and id(st) not in seen:
+            seen.add(id(st))
+            chain.append(st)
+            st = st.base_style
+        for st in reversed(chain):
+            el = getattr(st, '_element', None)
+            if el is not None:
+                self._apply_ppr(el.find(qn('w:pPr')), props)
+        # 3) 直接格式
+        self._apply_ppr(p._p.find(qn('w:pPr')), props)
+        # 与“默认 段前0/段后0/单倍行距”等价的值不显式写出，保持 .xjian 简洁
+        if props.get('line') == ('multiple', 1.0):
+            props['line'] = None
+        for k in ('before', 'after'):
+            if props.get(k) in (('pt', 0.0), ('line', 0.0)):
+                props[k] = None
         return props
 
     def border_tags(self, props):
@@ -735,6 +803,31 @@ class Decompiler:
             if d['font'] is None and f.name:
                 d['font'] = f.name
             s = s.base_style
+        dr = self._default_rpr
+        if dr is not None:
+            if d['font'] is None:
+                rf = dr.find(qn('w:rFonts'))
+                if rf is not None:
+                    d['font'] = _val(rf, 'w:ascii') or _val(rf, 'w:eastAsia')
+            if d['size'] is None:
+                sz = dr.find(qn('w:sz'))
+                if sz is not None:
+                    try:
+                        d['size'] = int(sz.get(qn('w:val'))) / 2
+                    except Exception:
+                        pass
+            if d['color'] is None:
+                col = dr.find(qn('w:color'))
+                if col is not None:
+                    v = _val(col, 'w:val')
+                    if v and re.fullmatch(r'[0-9A-Fa-f]{6}', v):
+                        d['color'] = v.upper()
+            for tag, key in (('w:b', 'bold'), ('w:i', 'italic'),
+                             ('w:u', 'underline'), ('w:strike', 'strike')):
+                if not d.get(key):
+                    e = dr.find(qn(tag))
+                    if e is not None and _val(e, 'w:val') not in ('0', 'false', 'none'):
+                        d[key] = True
         self._sd_cache[id(style)] = d
         return d
 
