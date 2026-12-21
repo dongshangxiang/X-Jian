@@ -56,6 +56,20 @@ xjian2docx report.xjian -o report.docx
 docx2xjian 我的报告.docx -o 我的报告.xjian
 ```
 
+## 效果图
+
+以下页面均由 `xjian2docx` 从 `.xjian` 直接编译并渲染（示例文档的作者姓名与单位已隐去）。
+
+<p align="center">
+  <img src="docs/screenshots/p1-page1.png" width="32%" alt="论文首页：页眉、标题、摘要、关键词与章节标题">
+  <img src="docs/screenshots/p1-page2.png" width="32%" alt="三线表、ROC 曲线图与图注">
+  <img src="docs/screenshots/p2-page3.png" width="32%" alt="多图排版：分组柱状图与箱线图">
+</p>
+<p align="center">
+  <img src="docs/screenshots/p3-page2.png" width="32%" alt="流程图与三线表">
+  <img src="docs/screenshots/p3-page3.png" width="32%" alt="精确率-召回率曲线与固定假阳性率召回率柱状图">
+</p>
+
 ## 为什么再造一门语言
 
 | 方案 | 问题 |
@@ -124,6 +138,7 @@ X-Jian/
 │  └─ docx2xjian.py        反编译器
 ├─ skills/x-jian/SKILL.md  给 AI agent 的技能，内嵌完整规范
 ├─ docs/SPEC.md            语法规范（唯一口径）
+├─ docs/screenshots/       效果图（README 展示用）
 ├─ samples/                真实文档往返样例（源 docx / xjian / 往返 docx）
 ├─ bin/                    打包出的 exe（随 Releases 发布）
 ├─ build_exe.bat           一键打包
