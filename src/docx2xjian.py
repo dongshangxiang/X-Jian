@@ -19,6 +19,7 @@ from docx import Document
 from docx.oxml.ns import qn
 from docx.table import Table as DocxTable, _Cell
 from docx.text.paragraph import Paragraph as DocxParagraph
+from docx.text.run import Run as DocxRun
 
 ALIGN_TAG = {
     'center': '居中', 'right': '居右', 'left': '居左',
@@ -68,6 +69,224 @@ def emu_to_cm(v):
 
 def fmt_num(x):
     return ('%.2f' % x).rstrip('0').rstrip('.')
+
+
+# ----------------------------------------------------------------------------
+# OMML（Word 公式） -> LaTeX
+# ----------------------------------------------------------------------------
+_OMML_GREEK_REV = {
+    'α': 'alpha', 'β': 'beta', 'γ': 'gamma', 'δ': 'delta', 'ε': 'varepsilon',
+    'ϵ': 'epsilon', 'ζ': 'zeta', 'η': 'eta', 'θ': 'theta', 'ϑ': 'vartheta',
+    'ι': 'iota', 'κ': 'kappa', 'λ': 'lambda', 'μ': 'mu', 'ν': 'nu', 'ξ': 'xi',
+    'π': 'pi', 'ϖ': 'varpi', 'ρ': 'rho', 'ϱ': 'varrho', 'σ': 'sigma',
+    'ς': 'varsigma', 'τ': 'tau', 'υ': 'upsilon', 'ϕ': 'phi', 'φ': 'varphi',
+    'χ': 'chi', 'ψ': 'psi', 'ω': 'omega',
+    'Γ': 'Gamma', 'Δ': 'Delta', 'Θ': 'Theta', 'Λ': 'Lambda', 'Ξ': 'Xi',
+    'Π': 'Pi', 'Σ': 'Sigma', 'Υ': 'Upsilon', 'Φ': 'Phi', 'Ψ': 'Psi', 'Ω': 'Omega',
+}
+_OMML_SYM_REV = {
+    '±': 'pm', '∓': 'mp', '×': 'times', '÷': 'div', '⋅': 'cdot', '∗': 'ast',
+    '⋆': 'star', '∘': 'circ', '∙': 'bullet', '≤': 'le', '≥': 'ge', '≠': 'ne',
+    '≈': 'approx', '∼': 'sim', '≃': 'simeq', '≅': 'cong', '≡': 'equiv',
+    '∝': 'propto', '∞': 'infty', '∂': 'partial', '∇': 'nabla', '→': 'to',
+    '←': 'leftarrow', '↔': 'leftrightarrow', '⇒': 'Rightarrow', '⇐': 'Leftarrow',
+    '⇔': 'Leftrightarrow', '↦': 'mapsto', '↑': 'uparrow', '↓': 'downarrow',
+    '∈': 'in', '∉': 'notin', '∋': 'ni', '⊂': 'subset', '⊃': 'supset',
+    '⊆': 'subseteq', '⊇': 'supseteq', '∪': 'cup', '∩': 'cap', '∅': 'emptyset',
+    '∀': 'forall', '∃': 'exists', '¬': 'neg', '∧': 'land', '∨': 'lor',
+    '⊕': 'oplus', '⊗': 'otimes', '⊥': 'perp', '∥': 'parallel', '∠': 'angle',
+    '△': 'triangle', '…': 'ldots', '⋯': 'cdots', '⋮': 'vdots', '⋱': 'ddots',
+    '′': 'prime', '∵': 'because', '∴': 'therefore', 'ℓ': 'ell', 'ℏ': 'hbar',
+    '⟨': 'langle', '⟩': 'rangle', '⌊': 'lfloor', '⌋': 'rfloor',
+    '⌈': 'lceil', '⌉': 'rceil',
+}
+_OMML_ACC_REV = {
+    '\u0302': 'hat', '\u0303': 'tilde', '\u20d7': 'vec', '\u0307': 'dot',
+    '\u0308': 'ddot', '\u030c': 'check', '\u0301': 'acute', '\u0300': 'grave',
+    '\u0306': 'breve', '\u0305': 'bar',
+}
+_OMML_NARY_REV = {
+    '∑': 'sum', '∏': 'prod', '∐': 'coprod', '∫': 'int', '∬': 'iint',
+    '∭': 'iiint', '∮': 'oint', '⋃': 'bigcup', '⋂': 'bigcap',
+    '⨁': 'bigoplus', '⨂': 'bigotimes',
+}
+_OMML_LIM_FUNCS = {'lim', 'max', 'min', 'sup', 'inf', 'limsup', 'liminf'}
+
+
+def _omml_local(el):
+    return el.tag.rsplit('}', 1)[-1] if isinstance(el.tag, str) else ''
+
+
+def _omml_val(el, default=None):
+    if el is None:
+        return default
+    v = el.get(qn('m:val'))
+    return default if v is None else v
+
+
+def _omml_text(el):
+    return ''.join(t.text or '' for t in el.iter(qn('m:t')))
+
+
+def _omml_math_text(s):
+    out = []
+    for ch in s:
+        if ch in _OMML_GREEK_REV:
+            out.append('\\' + _OMML_GREEK_REV[ch] + ' ')
+        elif ch in _OMML_SYM_REV:
+            out.append('\\' + _OMML_SYM_REV[ch] + ' ')
+        else:
+            out.append(ch)
+    return ''.join(out)
+
+
+def _omml_delim_tex(d):
+    if d in (None, ''):
+        return '.'
+    return {'{': '\\{', '}': '\\}', '‖': '\\|', '⟨': '\\langle ', '⟩': '\\rangle '}.get(d, d)
+
+
+def _omml_rows(el):
+    rows = []
+    for mr in el.findall(qn('m:mr')):
+        rows.append([_omml_seq(e) for e in mr.findall(qn('m:e'))])
+    return rows
+
+
+def _omml_rows_tex(rows):
+    return ' \\\\ '.join(' & '.join(cells) for cells in rows)
+
+
+def _omml_seq(el):
+    if el is None:
+        return ''
+    return ''.join(_omml_el_to_latex(c) for c in el)
+
+
+def _omml_el_to_latex(el):
+    name = _omml_local(el)
+    if name == 'r':
+        txt = _omml_text(el)
+        rpr = el.find(qn('m:rPr'))
+        if rpr is not None:
+            if rpr.find(qn('m:nor')) is not None:
+                return '\\text{%s}' % txt
+            scr = _omml_val(rpr.find(qn('m:scr')))
+            sty = _omml_val(rpr.find(qn('m:sty')))
+            scr_cmd = {'script': 'mathcal', 'double-struck': 'mathbb',
+                       'fraktur': 'mathfrak', 'sans-serif': 'mathsf',
+                       'monospace': 'mathtt'}.get(scr)
+            if scr_cmd:
+                return '\\%s{%s}' % (scr_cmd, txt)
+            if sty == 'b':
+                return '\\mathbf{%s}' % _omml_math_text(txt)
+            if sty == 'p':
+                return '\\mathrm{%s}' % txt
+        return _omml_math_text(txt)
+    if name in ('oMath', 'oMathPara', 'e', 'num', 'den', 'sub', 'sup',
+                'deg', 'lim', 'fName', 'mr'):
+        return _omml_seq(el)
+    if name == 'f':
+        fpr = el.find(qn('m:fPr'))
+        ty = ''
+        if fpr is not None:
+            ty = _omml_val(fpr.find(qn('m:type')), '')
+        num = _omml_seq(el.find(qn('m:num')))
+        den = _omml_seq(el.find(qn('m:den')))
+        if ty == 'noBar':
+            return '\\binom{%s}{%s}' % (num, den)
+        return '\\frac{%s}{%s}' % (num, den)
+    if name == 'sSup':
+        return '{%s}^{%s}' % (_omml_seq(el.find(qn('m:e'))),
+                              _omml_seq(el.find(qn('m:sup'))))
+    if name == 'sSub':
+        return '{%s}_{%s}' % (_omml_seq(el.find(qn('m:e'))),
+                              _omml_seq(el.find(qn('m:sub'))))
+    if name == 'sSubSup':
+        return '{%s}_{%s}^{%s}' % (_omml_seq(el.find(qn('m:e'))),
+                                   _omml_seq(el.find(qn('m:sub'))),
+                                   _omml_seq(el.find(qn('m:sup'))))
+    if name == 'rad':
+        e = _omml_seq(el.find(qn('m:e')))
+        deg = _omml_seq(el.find(qn('m:deg')))
+        if deg.strip():
+            return '\\sqrt[%s]{%s}' % (deg, e)
+        return '\\sqrt{%s}' % e
+    if name == 'nary':
+        pr = el.find(qn('m:naryPr'))
+        ch = '∫'
+        if pr is not None:
+            ce = pr.find(qn('m:chr'))
+            if ce is not None:
+                ch = _omml_val(ce, '∫')
+        cmd = _OMML_NARY_REV.get(ch, ch)
+        if not cmd.startswith('\\'):
+            cmd = '\\' + cmd
+        sub = _omml_seq(el.find(qn('m:sub')))
+        sup = _omml_seq(el.find(qn('m:sup')))
+        body = _omml_seq(el.find(qn('m:e')))
+        out = cmd
+        if sub.strip():
+            out += '_{%s}' % sub
+        if sup.strip():
+            out += '^{%s}' % sup
+        return out + '{%s}' % body
+    if name == 'd':
+        pr = el.find(qn('m:dPr'))
+        beg, end = '(', ')'
+        if pr is not None:
+            beg = _omml_val(pr.find(qn('m:begChr')), '(')
+            end = _omml_val(pr.find(qn('m:endChr')), ')')
+        inner_el = el.find(qn('m:e'))
+        kids = [c for c in inner_el if isinstance(c.tag, str)] if inner_el is not None else []
+        if len(kids) == 1 and _omml_local(kids[0]) == 'm':
+            rows = _omml_rows(kids[0])
+            env = {('(', ')'): 'pmatrix', ('[', ']'): 'bmatrix',
+                   ('{', '}'): 'Bmatrix', ('|', '|'): 'vmatrix',
+                   ('‖', '‖'): 'Vmatrix'}.get((beg, end))
+            if env:
+                return '\\begin{%s}%s\\end{%s}' % (env, _omml_rows_tex(rows), env)
+        if len(kids) == 1 and _omml_local(kids[0]) == 'eqArr' and beg == '{' and end == '':
+            rows = [_omml_seq(e) for e in kids[0].findall(qn('m:e'))]
+            return '\\begin{cases}%s\\end{cases}' % ' \\\\ '.join(rows)
+        return '\\left%s %s \\right%s' % (
+            _omml_delim_tex(beg), _omml_seq(inner_el), _omml_delim_tex(end))
+    if name == 'acc':
+        pr = el.find(qn('m:accPr'))
+        ch = '\u0302'
+        if pr is not None:
+            ce = pr.find(qn('m:chr'))
+            if ce is not None:
+                ch = _omml_val(ce, '\u0302')
+        e = _omml_seq(el.find(qn('m:e')))
+        cmd = _OMML_ACC_REV.get(ch)
+        if cmd:
+            return '\\%s{%s}' % (cmd, e)
+        return '{%s}%s' % (e, ch)
+    if name == 'bar':
+        pr = el.find(qn('m:barPr'))
+        pos = 'top'
+        if pr is not None:
+            pos = _omml_val(pr.find(qn('m:pos')), 'top')
+        e = _omml_seq(el.find(qn('m:e')))
+        return ('\\overline{%s}' if pos == 'top' else '\\underline{%s}') % e
+    if name == 'limLow':
+        e_el = el.find(qn('m:e'))
+        lim = _omml_seq(el.find(qn('m:lim')))
+        raw = _omml_text(e_el).strip() if e_el is not None else ''
+        if raw in _OMML_LIM_FUNCS:
+            return '\\%s_{%s}' % (raw, lim)
+        return '{%s}_{%s}' % (_omml_seq(e_el), lim)
+    if name == 'limUpp':
+        e = _omml_seq(el.find(qn('m:e')))
+        lim = _omml_seq(el.find(qn('m:lim')))
+        return '\\overset{%s}{%s}' % (lim, e)
+    if name == 'm':
+        return '\\begin{matrix}%s\\end{matrix}' % _omml_rows_tex(_omml_rows(el))
+    if name == 'eqArr':
+        rows = [_omml_seq(e) for e in el.findall(qn('m:e'))]
+        return '\\begin{aligned}%s\\end{aligned}' % ' \\\\ '.join(rows)
+    return _omml_seq(el)
 
 
 class Decompiler:
@@ -290,9 +509,35 @@ class Decompiler:
 
     def is_empty(self, p):
         for r in self.collect_runs(p):
-            if r.get('image') or r.get('page') or r.get('break') or (r.get('text') and r['text'].strip()):
+            if r.get('image') or r.get('formula') or r.get('page') or r.get('break') or (r.get('text') and r['text'].strip()):
                 return False
         return True
+
+    def is_formula_only(self, p):
+        runs = self.collect_runs(p)
+        if not any(r.get('formula') for r in runs):
+            return False
+        txt = ''.join(r.get('text', '') for r in runs if not r.get('formula'))
+        txt = re.sub(r'\s+', '', txt)
+        return txt == '' or re.fullmatch(r'[（(][^()（）]+[）)]', txt) is not None
+
+    def formula_info(self, p):
+        runs = self.collect_runs(p)
+        latex = ' '.join(r['formula'] for r in runs if r.get('formula'))
+        txt = ''.join(r.get('text', '') for r in runs if not r.get('formula'))
+        txt = txt.replace('\t', '').strip()
+        m = re.fullmatch(r'[（(]\s*([^()（）]+?)\s*[）)]', txt)
+        return latex, (m.group(1).strip() if m else None)
+
+    def emit_formula_paragraph(self, p):
+        latex, num = self.formula_info(p)
+        tags = ''
+        if not num:
+            align = self.para_props(p).get('align')
+            if align and align != '居中':
+                tags = '<%s>' % align
+        num_tag = ('<#%s>' % num) if num else ''
+        self.lines.append('<*>' + tags + '<公式>' + latex + num_tag + '</公式>')
 
     def emit_image_paragraph(self, p):
         for r in self.collect_runs(p):
@@ -388,7 +633,8 @@ class Decompiler:
         candidates = []
         for kind, obj in items:
             if kind == 'p' and not self.is_list(obj) and not self.is_image_only(obj) \
-                    and not self.is_empty(obj) and not self.has_pagebreak(obj):
+                    and not self.is_empty(obj) and not self.has_pagebreak(obj) \
+                    and not self.is_formula_only(obj):
                 P = self.para_props(obj)
                 R = self.pick_base(self.collect_runs(obj))
                 weight = len(obj.text or '')
@@ -435,6 +681,10 @@ class Decompiler:
                 continue
             if self.is_empty(p):
                 self.lines.append('<空行>')
+                i += 1
+                continue
+            if self.is_formula_only(p):
+                self.emit_formula_paragraph(p)
                 i += 1
                 continue
             self.emit_para_in_block(p, baseP, baseR)
@@ -517,11 +767,14 @@ class Decompiler:
     def emit_paragraph(self, p):
         props = self.para_props(p)
         runs = self.collect_runs(p)
+        if self.is_formula_only(p):
+            self.emit_formula_paragraph(p)
+            return
         if any(r.get('page') for r in runs):
             self.lines.append('<分页>')
             self.lines.append('')
             return
-        if not runs or all(not r.get('text') and not r.get('image') and not r.get('break') for r in runs):
+        if not runs or all(not r.get('text') and not r.get('image') and not r.get('formula') and not r.get('break') for r in runs):
             self.lines.append('<空行>')
             return
         base = self.pick_base(runs)
@@ -721,7 +974,15 @@ class Decompiler:
             return cached
         out = []
         sd = self.style_run_defaults(self.pstyle(p))
-        for r in p.runs:
+        for child in p._p.iterchildren():
+            if child.tag in (qn('m:oMath'), qn('m:oMathPara')):
+                latex = _omml_el_to_latex(child)
+                if latex.strip():
+                    out.append({'formula': latex, 'style': dict(sd), 'text': ''})
+                continue
+            if child.tag != qn('w:r'):
+                continue
+            r = DocxRun(child, p)
             st = self.run_style(r)
             self.fill_from(st, sd)
             page = False
@@ -860,6 +1121,9 @@ class Decompiler:
                 continue
             if r.get('image'):
                 parts.append(r['image'])
+                continue
+            if r.get('formula'):
+                parts.append('<公式>%s</公式>' % r['formula'])
                 continue
             txt = r.get('text', '')
             if not txt:
@@ -1064,7 +1328,15 @@ class Decompiler:
         chunk = []
         for p in cell.paragraphs:
             sd = self.style_run_defaults(self.pstyle(p))
-            for r in p.runs:
+            for child in p._p.iterchildren():
+                if child.tag in (qn('m:oMath'), qn('m:oMathPara')):
+                    latex = _omml_el_to_latex(child)
+                    if latex.strip():
+                        chunk.append('<公式>%s</公式>' % latex)
+                    continue
+                if child.tag != qn('w:r'):
+                    continue
+                r = DocxRun(child, p)
                 st = self.run_style(r)
                 self.fill_from(st, sd)
                 txt = r.text.replace('|', '\\|').replace('<', '\\<').replace('>', '\\>').replace('*', '\\*')

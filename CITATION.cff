@@ -11,8 +11,8 @@ type: software
 authors:
   - name: "东上相"
 license: BSD-3-Clause
-version: "1.0.0"
-date-released: "2026-12-13"
+version: "1.1.0"
+date-released: "2026-12-21"
 repository-code: "https://github.com/dongshangxiang/X-Jian"
 url: "https://xjian.xiangku.top/"
 keywords:

@@ -143,6 +143,675 @@ def parse_color_tag(tag):
     return None
 
 
+# ----------------------------------------------------------------------------
+# LaTeX -> OMML（Word 原生公式）：<公式>…</公式>
+# ----------------------------------------------------------------------------
+LATEX_GREEK = {
+    'alpha': 'α', 'beta': 'β', 'gamma': 'γ', 'delta': 'δ', 'epsilon': 'ϵ',
+    'varepsilon': 'ε', 'zeta': 'ζ', 'eta': 'η', 'theta': 'θ', 'vartheta': 'ϑ',
+    'iota': 'ι', 'kappa': 'κ', 'lambda': 'λ', 'mu': 'μ', 'nu': 'ν', 'xi': 'ξ',
+    'omicron': 'ο', 'pi': 'π', 'varpi': 'ϖ', 'rho': 'ρ', 'varrho': 'ϱ',
+    'sigma': 'σ', 'varsigma': 'ς', 'tau': 'τ', 'upsilon': 'υ', 'phi': 'ϕ',
+    'varphi': 'φ', 'chi': 'χ', 'psi': 'ψ', 'omega': 'ω',
+    'Gamma': 'Γ', 'Delta': 'Δ', 'Theta': 'Θ', 'Lambda': 'Λ', 'Xi': 'Ξ',
+    'Pi': 'Π', 'Sigma': 'Σ', 'Upsilon': 'Υ', 'Phi': 'Φ', 'Psi': 'Ψ', 'Omega': 'Ω',
+}
+LATEX_SYMBOLS = {
+    'pm': '±', 'mp': '∓', 'times': '×', 'div': '÷', 'cdot': '⋅', 'ast': '∗',
+    'star': '⋆', 'circ': '∘', 'bullet': '∙', 'le': '≤', 'leq': '≤', 'ge': '≥',
+    'geq': '≥', 'lt': '<', 'gt': '>', 'ne': '≠', 'neq': '≠', 'approx': '≈',
+    'sim': '∼', 'simeq': '≃', 'cong': '≅', 'equiv': '≡', 'propto': '∝',
+    'infty': '∞', 'partial': '∂', 'nabla': '∇', 'to': '→', 'rightarrow': '→',
+    'leftarrow': '←', 'leftrightarrow': '↔', 'Rightarrow': '⇒', 'Leftarrow': '⇐',
+    'Leftrightarrow': '⇔', 'mapsto': '↦', 'uparrow': '↑', 'downarrow': '↓',
+    'in': '∈', 'notin': '∉', 'ni': '∋', 'subset': '⊂', 'supset': '⊃',
+    'subseteq': '⊆', 'supseteq': '⊇', 'cup': '∪', 'cap': '∩', 'emptyset': '∅',
+    'varnothing': '∅', 'forall': '∀', 'exists': '∃', 'neg': '¬', 'land': '∧',
+    'lor': '∨', 'oplus': '⊕', 'otimes': '⊗', 'perp': '⊥', 'parallel': '∥',
+    'angle': '∠', 'triangle': '△', 'ldots': '…', 'dots': '…', 'cdots': '⋯',
+    'vdots': '⋮', 'ddots': '⋱', 'prime': '′', 'because': '∵', 'therefore': '∴',
+    'ell': 'ℓ', 'hbar': 'ℏ', 'Re': 'ℜ', 'Im': 'ℑ', 'aleph': 'ℵ', 'degree': '°',
+    'lvert': '|', 'rvert': '|', 'vert': '|', 'Vert': '‖', '|': '‖',
+    'langle': '⟨', 'rangle': '⟩', 'lfloor': '⌊', 'rfloor': '⌋',
+    'lceil': '⌈', 'rceil': '⌉', '%': '%', '&': '&', '#': '#', '$': '$',
+    '_': '_', '{': '{', '}': '}', 'backslash': '\\',
+}
+LATEX_BIGOPS = {
+    'sum': ('∑', 'undOvr'), 'prod': ('∏', 'undOvr'), 'coprod': ('∐', 'undOvr'),
+    'int': ('∫', 'subSup'), 'iint': ('∬', 'subSup'), 'iiint': ('∭', 'subSup'),
+    'oint': ('∮', 'subSup'), 'bigcup': ('⋃', 'undOvr'), 'bigcap': ('⋂', 'undOvr'),
+    'bigoplus': ('⨁', 'undOvr'), 'bigotimes': ('⨂', 'undOvr'),
+}
+LATEX_FUNCTIONS = {
+    'sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'arcsin', 'arccos', 'arctan',
+    'sinh', 'cosh', 'tanh', 'log', 'ln', 'lg', 'exp', 'det', 'dim', 'deg',
+    'gcd', 'hom', 'ker', 'Pr', 'arg',
+}
+LATEX_LIMIT_FUNCS = {'lim', 'max', 'min', 'sup', 'inf', 'limsup', 'liminf'}
+LATEX_ACCENTS = {
+    'hat': '\u0302', 'tilde': '\u0303', 'vec': '\u20d7', 'dot': '\u0307',
+    'ddot': '\u0308', 'check': '\u030c', 'acute': '\u0301', 'grave': '\u0300',
+    'breve': '\u0306', 'bar': '\u0305',
+}
+LATEX_SPACES = {
+    'quad': '\u2003', 'qquad': '\u2003\u2003', ',': '\u2009', ':': '\u2005',
+    ';': '\u2005', ' ': ' ', '!': '', 'enspace': '\u2002', 'thinspace': '\u2009',
+}
+LATEX_TEXT_STYLES = {
+    'text': {'nor': True}, 'textrm': {'nor': True}, 'textnormal': {'nor': True},
+    'mbox': {'nor': True}, 'mathrm': {'sty': 'p'}, 'operatorname': {'sty': 'p'},
+    'mathbf': {'sty': 'b'}, 'boldsymbol': {'sty': 'b'}, 'mathit': {'sty': 'i'},
+    'mathcal': {'scr': 'script', 'sty': 'p'}, 'mathscr': {'scr': 'script', 'sty': 'p'},
+    'mathbb': {'scr': 'double-struck', 'sty': 'p'},
+    'mathfrak': {'scr': 'fraktur', 'sty': 'p'},
+    'mathsf': {'scr': 'sans-serif', 'sty': 'p'},
+    'mathtt': {'scr': 'monospace', 'sty': 'p'},
+}
+_LATEX_BOUNDARY = set('+-=<>,')
+
+
+def _lx_m(tag):
+    return OxmlElement('m:' + tag)
+
+
+def _lx_mr(text, style=None):
+    r = _lx_m('r')
+    style = style or {}
+    if style.get('nor') or style.get('sty') or style.get('scr'):
+        rpr = _lx_m('rPr')
+        if style.get('nor'):
+            rpr.append(_lx_m('nor'))
+        else:
+            if style.get('scr'):
+                e = _lx_m('scr'); e.set(qn('m:val'), style['scr']); rpr.append(e)
+            if style.get('sty'):
+                e = _lx_m('sty'); e.set(qn('m:val'), style['sty']); rpr.append(e)
+        r.append(rpr)
+    t = _lx_m('t')
+    t.text = text
+    if text != text.strip() or '  ' in text:
+        t.set(qn('xml:space'), 'preserve')
+    r.append(t)
+    return r
+
+
+def _lx_finish(pieces):
+    out = []
+    buf = None
+    for p in pieces:
+        if isinstance(p, dict) and 'text' in p:
+            st = p.get('style') or {}
+            if buf is not None and buf[1] == st:
+                buf[0] += p['text']
+            else:
+                if buf is not None:
+                    out.append(_lx_mr(buf[0], buf[1]))
+                buf = [p['text'], st]
+        else:
+            if buf is not None:
+                out.append(_lx_mr(buf[0], buf[1]))
+                buf = None
+            out.append(p)
+    if buf is not None:
+        out.append(_lx_mr(buf[0], buf[1]))
+    return out
+
+
+def _lx_wrap(tag, pieces):
+    el = _lx_m(tag)
+    for x in _lx_finish(pieces):
+        el.append(x)
+    return el
+
+
+def latex_tokenize(s):
+    toks = []
+    i, n = 0, len(s)
+    while i < n:
+        c = s[i]
+        if c == '\\':
+            if i + 1 < n:
+                j = i + 1
+                if s[j].isalpha():
+                    while j < n and s[j].isalpha():
+                        j += 1
+                    toks.append(('cmd', s[i + 1:j])); i = j; continue
+                toks.append(('cmd', s[j])); i = j + 1; continue
+            i += 1; continue
+        if c in '{}^_&~':
+            toks.append((c, c)); i += 1; continue
+        if c.isspace():
+            j = i
+            while j < n and s[j].isspace():
+                j += 1
+            toks.append(('space', ' ')); i = j; continue
+        if c.isdigit():
+            j = i
+            while j < n and (s[j].isdigit() or (s[j] == '.' and j + 1 < n and s[j + 1].isdigit())):
+                j += 1
+            toks.append(('num', s[i:j])); i = j; continue
+        if c.isalpha() and ord(c) < 128:
+            toks.append(('letter', c)); i += 1; continue
+        toks.append(('other', c)); i += 1
+    return toks
+
+
+def _latex_tokens_text(toks):
+    out = []
+    for k, v in toks:
+        if k in ('letter', 'num', 'other'):
+            out.append(v)
+        elif k == 'space':
+            out.append(' ')
+        elif k == '~':
+            out.append('\u00a0')
+        elif k == 'cmd':
+            if v in LATEX_SPACES:
+                out.append(LATEX_SPACES[v])
+            elif v in LATEX_GREEK:
+                out.append(LATEX_GREEK[v])
+            elif v in LATEX_SYMBOLS:
+                out.append(LATEX_SYMBOLS[v])
+            elif v == '\\':
+                out.append(' ')
+            else:
+                out.append('\\' + v)
+    return ''.join(out)
+
+
+class _LatexParser:
+    def __init__(self, toks, unknown=None):
+        self.toks = toks
+        self.i = 0
+        self.unknown = unknown if unknown is not None else set()
+
+    def peek(self, k=0):
+        j = self.i + k
+        return self.toks[j] if 0 <= j < len(self.toks) else None
+
+    def take(self):
+        t = self.peek()
+        if t is not None:
+            self.i += 1
+        return t
+
+    def skip_space(self):
+        while self.peek() is not None and self.peek()[0] == 'space':
+            self.i += 1
+
+    def parse_all(self):
+        return _lx_finish(self.parse_seq())
+
+    def _is_boundary(self, tok):
+        k, v = tok
+        if k == 'other' and v in _LATEX_BOUNDARY:
+            return True
+        if k == 'cmd' and v in ('pm', 'mp', 'times', 'div', 'cdot', 'le', 'leq', 'ge',
+                                'geq', 'ne', 'neq', 'approx', 'equiv', 'sim', 'to',
+                                'rightarrow', 'Rightarrow', 'to', 'in', 'notin', 'propto'):
+            return True
+        return False
+
+    def parse_seq(self, stop=None):
+        pieces = []
+        while True:
+            self.skip_space()
+            t = self.peek()
+            if t is None:
+                break
+            if stop is not None and stop(t):
+                break
+            if t[0] == '}':
+                break
+            item = self.parse_scripted()
+            if item is None:
+                continue
+            if item[0] == 'nary':
+                _, ch, limloc, sub, sup = item
+                self.skip_space()
+                operand = []
+                nt = self.peek()
+                if nt is not None and not (stop is not None and stop(nt)) and not self._is_boundary(nt):
+                    operand = self.parse_seq(
+                        stop=lambda tok: (stop is not None and stop(tok)) or self._is_boundary(tok))
+                nary = _lx_m('nary')
+                pr = _lx_m('naryPr')
+                ce = _lx_m('chr'); ce.set(qn('m:val'), ch); pr.append(ce)
+                ll = _lx_m('limLoc'); ll.set(qn('m:val'), limloc); pr.append(ll)
+                nary.append(pr)
+                nary.append(_lx_wrap('sub', sub or []))
+                nary.append(_lx_wrap('sup', sup or []))
+                nary.append(_lx_wrap('e', operand))
+                pieces.append(nary)
+            elif item[0] == 'limfunc':
+                _, name, sub = item
+                if sub is not None:
+                    ll = _lx_m('limLow')
+                    ll.append(_lx_wrap('e', [{'text': name, 'style': {'sty': 'p'}}]))
+                    ll.append(_lx_wrap('lim', sub))
+                    pieces.append(ll)
+                else:
+                    pieces.append({'text': name, 'style': {'sty': 'p'}})
+            else:
+                pieces.extend(item[1])
+        return pieces
+
+    def parse_scripted(self):
+        self.skip_space()
+        t = self.peek()
+        if t is None:
+            return None
+        if t[0] in ('_', '^'):
+            base = []
+        else:
+            base = self.parse_atom()
+        if base is None:
+            return None
+        sub = sup = None
+        while True:
+            self.skip_space()
+            nt = self.peek()
+            if nt is None or nt[0] not in ('_', '^'):
+                break
+            op = self.take()[0]
+            self.skip_space()
+            arg = self.parse_arg()
+            if op == '_':
+                sub = arg
+            else:
+                sup = arg
+        if isinstance(base, tuple) and base[0] == 'nary':
+            return ('nary', base[1], base[2], sub, sup)
+        if isinstance(base, tuple) and base[0] == 'limfunc':
+            return ('limfunc', base[1], sub)
+        if sub is not None and sup is not None:
+            el = _lx_m('sSubSup')
+            el.append(_lx_wrap('e', base))
+            el.append(_lx_wrap('sub', sub))
+            el.append(_lx_wrap('sup', sup))
+            return ('frag', [el])
+        if sub is not None:
+            el = _lx_m('sSub')
+            el.append(_lx_wrap('e', base))
+            el.append(_lx_wrap('sub', sub))
+            return ('frag', [el])
+        if sup is not None:
+            el = _lx_m('sSup')
+            el.append(_lx_wrap('e', base))
+            el.append(_lx_wrap('sup', sup))
+            return ('frag', [el])
+        return ('frag', base)
+
+    def parse_arg(self):
+        self.skip_space()
+        t = self.peek()
+        if t is None:
+            return []
+        if t[0] == '{':
+            self.take()
+            inner = self.parse_seq()
+            self.skip_space()
+            if self.peek() is not None and self.peek()[0] == '}':
+                self.take()
+            return inner
+        if t[0] == '}':
+            return []
+        atom = self.parse_atom()
+        if atom is None:
+            return []
+        if isinstance(atom, tuple):
+            if atom[0] == 'nary':
+                return [{'text': atom[1], 'style': {}}]
+            if atom[0] == 'limfunc':
+                return [{'text': atom[1], 'style': {'sty': 'p'}}]
+        return atom
+
+    def read_group_tokens(self):
+        self.skip_space()
+        if self.peek() is None or self.peek()[0] != '{':
+            t = self.take()
+            return [t] if t is not None else []
+        self.take()
+        depth = 1
+        out = []
+        while self.peek() is not None:
+            t = self.take()
+            if t[0] == '{':
+                depth += 1
+            elif t[0] == '}':
+                depth -= 1
+                if depth == 0:
+                    break
+            out.append(t)
+        return out
+
+    def read_text_arg(self):
+        self.skip_space()
+        if self.peek() is None:
+            return ''
+        if self.peek()[0] != '{':
+            t = self.take()
+            return _latex_tokens_text([t]) if t is not None else ''
+        return _latex_tokens_text(self.read_group_tokens())
+
+    def read_delim(self):
+        self.skip_space()
+        t = self.take()
+        if t is None:
+            return ''
+        k, v = t
+        if k == 'other':
+            return '' if v == '.' else v
+        if k == 'cmd':
+            if v in ('{', '}'):
+                return v
+            if v == '|':
+                return '‖'
+            if v in LATEX_SYMBOLS:
+                return LATEX_SYMBOLS[v]
+            return ''
+        if k in ('letter', 'num'):
+            return v
+        return ''
+
+    def parse_atom(self):
+        t = self.take()
+        if t is None:
+            return []
+        k, v = t
+        if k in ('letter', 'num', 'other'):
+            return [{'text': v, 'style': {}}]
+        if k == '{':
+            inner = self.parse_seq()
+            self.skip_space()
+            if self.peek() is not None and self.peek()[0] == '}':
+                self.take()
+            return inner
+        if k == '&':
+            return [{'text': ' ', 'style': {}}]
+        if k == '~':
+            return [{'text': '\u00a0', 'style': {}}]
+        if k == 'space':
+            return []
+        if k in ('_', '^', '}'):
+            self.i -= 1
+            return []
+        if k == 'cmd':
+            return self.parse_cmd(v)
+        return []
+
+    def parse_cmd(self, name):
+        if name in LATEX_SPACES:
+            if LATEX_SPACES[name]:
+                return [{'text': LATEX_SPACES[name], 'style': {}}]
+            return []
+        if name in LATEX_GREEK:
+            return [{'text': LATEX_GREEK[name], 'style': {}}]
+        if name in LATEX_SYMBOLS:
+            return [{'text': LATEX_SYMBOLS[name], 'style': {}}]
+        if name in LATEX_BIGOPS:
+            ch, limloc = LATEX_BIGOPS[name]
+            return ('nary', ch, limloc)
+        if name in ('frac', 'dfrac', 'tfrac', 'cfrac'):
+            num = self.parse_arg()
+            den = self.parse_arg()
+            el = _lx_m('f')
+            el.append(_lx_wrap('num', num))
+            el.append(_lx_wrap('den', den))
+            return [el]
+        if name == 'binom':
+            num = self.parse_arg()
+            den = self.parse_arg()
+            f = _lx_m('f')
+            pr = _lx_m('fPr')
+            ty = _lx_m('type'); ty.set(qn('m:val'), 'noBar'); pr.append(ty)
+            f.append(pr)
+            f.append(_lx_wrap('num', num))
+            f.append(_lx_wrap('den', den))
+            d = _lx_m('d')
+            dpr = _lx_m('dPr')
+            b = _lx_m('begChr'); b.set(qn('m:val'), '('); dpr.append(b)
+            e2 = _lx_m('endChr'); e2.set(qn('m:val'), ')'); dpr.append(e2)
+            d.append(dpr)
+            d.append(_lx_wrap('e', [f]))
+            return [d]
+        if name == 'sqrt':
+            self.skip_space()
+            deg = None
+            nt = self.peek()
+            if nt is not None and nt[0] == 'other' and nt[1] == '[':
+                self.take()
+                deg = self.parse_seq(stop=lambda tok: tok[0] == 'other' and tok[1] == ']')
+                self.skip_space()
+                if self.peek() is not None and self.peek()[1] == ']':
+                    self.take()
+            arg = self.parse_arg()
+            rad = _lx_m('rad')
+            if deg is None:
+                pr = _lx_m('radPr')
+                dh = _lx_m('degHide'); dh.set(qn('m:val'), '1'); pr.append(dh)
+                rad.append(pr)
+                rad.append(_lx_m('deg'))
+            else:
+                rad.append(_lx_m('radPr'))
+                rad.append(_lx_wrap('deg', deg))
+            rad.append(_lx_wrap('e', arg))
+            return [rad]
+        if name in LATEX_ACCENTS:
+            arg = self.parse_arg()
+            acc = _lx_m('acc')
+            pr = _lx_m('accPr')
+            ce = _lx_m('chr'); ce.set(qn('m:val'), LATEX_ACCENTS[name]); pr.append(ce)
+            acc.append(pr)
+            acc.append(_lx_wrap('e', arg))
+            return [acc]
+        if name in ('overline', 'underline'):
+            arg = self.parse_arg()
+            bar = _lx_m('bar')
+            pr = _lx_m('barPr')
+            pos = _lx_m('pos'); pos.set(qn('m:val'), 'top' if name == 'overline' else 'bot')
+            pr.append(pos)
+            bar.append(pr)
+            bar.append(_lx_wrap('e', arg))
+            return [bar]
+        if name == 'left':
+            beg = self.read_delim()
+            inner = self.parse_seq(stop=lambda tok: tok[0] == 'cmd' and tok[1] == 'right')
+            self.skip_space()
+            if self.peek() is not None and self.peek()[0] == 'cmd' and self.peek()[1] == 'right':
+                self.take()
+            end = self.read_delim()
+            d = _lx_m('d')
+            dpr = _lx_m('dPr')
+            be = _lx_m('begChr'); be.set(qn('m:val'), beg); dpr.append(be)
+            ee = _lx_m('endChr'); ee.set(qn('m:val'), end); dpr.append(ee)
+            d.append(dpr)
+            d.append(_lx_wrap('e', inner))
+            return [d]
+        if name == 'right':
+            self.read_delim()
+            return []
+        if name == 'middle':
+            self.read_delim()
+            return []
+        if name == 'begin':
+            return self.parse_env()
+        if name == 'end':
+            self.read_text_arg()
+            return []
+        if name in LATEX_TEXT_STYLES:
+            txt = self.read_text_arg()
+            return [{'text': txt, 'style': LATEX_TEXT_STYLES[name]}]
+        if name in LATEX_FUNCTIONS:
+            pieces = [{'text': name, 'style': {'sty': 'p'}}]
+            j = self.i
+            while j < len(self.toks) and self.toks[j][0] == 'space':
+                j += 1
+            nt = self.toks[j] if j < len(self.toks) else None
+            if nt is not None and nt[0] in ('letter', 'num', 'other') and nt[1] not in '()[]{}|=+-<>,;':
+                pieces.append({'text': '\u2009', 'style': {}})
+            return pieces
+        if name in LATEX_LIMIT_FUNCS:
+            return ('limfunc', name)
+        if name in ('displaystyle', 'textstyle', 'scriptstyle', 'limits', 'nolimits',
+                    'notag', 'nonumber', 'mathstrut', 'strut'):
+            return []
+        if name in ('overset', 'stackrel'):
+            top = self.parse_arg()
+            base = self.parse_arg()
+            el = _lx_m('limUpp')
+            el.append(_lx_wrap('e', base))
+            el.append(_lx_wrap('lim', top))
+            return [el]
+        if name == 'underset':
+            bot = self.parse_arg()
+            base = self.parse_arg()
+            el = _lx_m('limLow')
+            el.append(_lx_wrap('e', base))
+            el.append(_lx_wrap('lim', bot))
+            return [el]
+        if name in ('tag', 'not'):
+            if name == 'tag':
+                self.read_text_arg()
+            return []
+        if name == '\\':
+            return [{'text': ' ', 'style': {}}]
+        self.unknown.add(name)
+        return [{'text': '\\' + name, 'style': {'sty': 'p'}}]
+
+    def parse_env(self):
+        env = self.read_text_arg().strip()
+        if env == 'array':
+            self.read_text_arg()
+        body = []
+        depth = 1
+        while self.peek() is not None:
+            t = self.take()
+            if t[0] == 'cmd' and t[1] == 'begin':
+                depth += 1
+                body.append(t)
+                inner = self.read_group_tokens()
+                body.append(('{', '{')); body.extend(inner); body.append(('}', '}'))
+                continue
+            if t[0] == 'cmd' and t[1] == 'end':
+                inner = self.read_group_tokens()
+                depth -= 1
+                if depth == 0:
+                    break
+                body.append(t)
+                body.append(('{', '{')); body.extend(inner); body.append(('}', '}'))
+                continue
+            body.append(t)
+        rows = []
+        cur_row = []
+        cur_cell = []
+        depth = 0
+        for tok in body:
+            if tok[0] == '{':
+                depth += 1
+            elif tok[0] == '}':
+                depth = max(0, depth - 1)
+            if depth == 0 and tok[0] == 'cmd' and tok[1] == '\\':
+                cur_row.append(cur_cell); rows.append(cur_row)
+                cur_row = []; cur_cell = []
+                continue
+            if depth == 0 and tok[0] == '&':
+                cur_row.append(cur_cell); cur_cell = []
+                continue
+            cur_cell.append(tok)
+        if cur_cell or cur_row:
+            cur_row.append(cur_cell); rows.append(cur_row)
+        while rows and all(not c for c in rows[-1]):
+            rows.pop()
+
+        def parse_cell(toks):
+            return _LatexParser(toks, self.unknown).parse_all()
+
+        matrix_envs = {'matrix', 'smallmatrix', 'pmatrix', 'bmatrix', 'Bmatrix',
+                       'vmatrix', 'Vmatrix', 'array'}
+        if env in matrix_envs:
+            m = _lx_m('m')
+            for row in rows:
+                mr = _lx_m('mr')
+                for cell in row:
+                    e = _lx_m('e')
+                    for x in parse_cell(cell):
+                        e.append(x)
+                    mr.append(e)
+                m.append(mr)
+            delims = {'pmatrix': ('(', ')'), 'bmatrix': ('[', ']'),
+                      'Bmatrix': ('{', '}'), 'vmatrix': ('|', '|'),
+                      'Vmatrix': ('‖', '‖')}
+            if env in delims:
+                d = _lx_m('d')
+                dpr = _lx_m('dPr')
+                b = _lx_m('begChr'); b.set(qn('m:val'), delims[env][0]); dpr.append(b)
+                e2 = _lx_m('endChr'); e2.set(qn('m:val'), delims[env][1]); dpr.append(e2)
+                d.append(dpr)
+                d.append(_lx_wrap('e', [m]))
+                return [d]
+            return [m]
+        if env in ('aligned', 'align', 'align*', 'alignedat', 'gathered', 'split',
+                   'eqnarray', 'eqnarray*', 'cases'):
+            arr = _lx_m('eqArr')
+            for row in rows:
+                e = _lx_m('e')
+                first = True
+                for cell in row:
+                    if not first:
+                        e.append(_lx_mr(' '))
+                    first = False
+                    for x in parse_cell(cell):
+                        e.append(x)
+                arr.append(e)
+            if env == 'cases':
+                d = _lx_m('d')
+                dpr = _lx_m('dPr')
+                b = _lx_m('begChr'); b.set(qn('m:val'), '{'); dpr.append(b)
+                e2 = _lx_m('endChr'); e2.set(qn('m:val'), ''); dpr.append(e2)
+                d.append(dpr)
+                d.append(_lx_wrap('e', [arr]))
+                return [d]
+            return [arr]
+        pieces = []
+        for row in rows:
+            for cell in row:
+                pieces.extend(parse_cell(cell))
+        return pieces
+
+
+def latex_to_omml(latex, lineno=None):
+    """LaTeX -> <m:oMath>。未知命令按文本输出并告警。"""
+    unknown = set()
+    p = _LatexParser(latex_tokenize(latex.strip()), unknown)
+    om = _lx_m('oMath')
+    for el in p.parse_all():
+        om.append(el)
+    for name in sorted(unknown):
+        warn('公式: 未知 LaTeX 命令 \\%s（按文本输出）' % name, lineno)
+    return om
+
+
+def parse_formula_content(raw):
+    """<公式> 内原始内容 -> (latex, number)。支持尾部 <#编号> 与 \\tag{…}。"""
+    text = raw.strip()
+    number = None
+    m = re.search(r'<#\s*([^<>]+?)\s*>\s*$', text, re.S)
+    if m:
+        number = m.group(1).strip()
+        text = text[:m.start()].strip()
+    if number is None:
+        m = re.search(r'\\tag\*?\s*\{([^{}]*)\}\s*$', text)
+        if m:
+            number = m.group(1).strip()
+            text = text[:m.start()].strip()
+    for a, b in (('$$', '$$'), ('$', '$'), (r'\(', r'\)'), (r'\[', r'\]')):
+        if text.startswith(a) and text.endswith(b) and len(text) >= len(a) + len(b):
+            text = text[len(a):len(text) - len(b)].strip()
+            break
+    return text, number
+
+
 def num_unit(s):
     """'2' -> ('chars',2); '2cm' -> ('cm',2.0); '24pt' -> ('pt',24.0)"""
     s = s.strip()
@@ -184,10 +853,20 @@ def tokenize(line):
                 buf.append(c)
                 k += 1
                 continue
+            inner = line[k + 1:j]
+            if inner.strip() == '公式':
+                e = line.find('</公式>', j + 1)
+                if e != -1:
+                    if buf:
+                        toks.append(('text', ''.join(buf)))
+                        buf = []
+                    toks.append(('formula', line[j + 1:e]))
+                    k = e + len('</公式>')
+                    continue
             if buf:
                 toks.append(('text', ''.join(buf)))
                 buf = []
-            toks.append(('tag', line[k + 1:j]))
+            toks.append(('tag', inner))
             k = j + 1
             continue
         buf.append(c)
@@ -473,6 +1152,10 @@ class Parser:
         first = tags[0].strip() if tags else ''
 
         only = self._is_only_tags(s)
+        if re.match(r'^<公式\s*>', s):
+            close = s.find('</公式>')
+            if close == -1 or not s[close + len('</公式>'):].strip():
+                return self.parse_formula()
         # 页面设置行
         if only and first and any(first.startswith(p) for p in SETTING_PREFIX):
             self.i += 1
@@ -614,12 +1297,18 @@ class Parser:
         # 对象允许不在首位：把首个对象标签提到最前
         obj_idx = None
         for idx, t in enumerate(tags):
-            if t.startswith(('表格', '列表', '图片')):
+            if t.startswith(('表格', '列表', '图片', '公式')):
                 obj_idx = idx
                 break
         if obj_idx is not None and obj_idx > 0:
             tags = [tags[obj_idx]] + tags[:obj_idx] + tags[obj_idx + 1:]
         first = tags[0] if tags else ''
+        if first.startswith('公式') or any(k == 'formula' for k, v in toks):
+            node = self.parse_formula()
+            node['star'] = True
+            others = [t for t in tags if t and t != '*' and not t.startswith('公式')]
+            self._apply_star_props(node, others, 'formula')
+            return node
         if first.startswith('表格'):
             node = self.parse_table()
             self._apply_star_props(node, tags[1:], 'table')
@@ -751,6 +1440,45 @@ class Parser:
             error('%s 未闭合（第%s行开始，缺少 %s）' % (open_desc, start_line, expected), start_line)
         return kids
 
+    # ---- 公式 ----
+    def parse_formula(self):
+        start = self.i + 1
+        line = self.cur()
+        m = re.search(r'<公式\s*>', line)
+        if not m:
+            error('公式 标签格式错误', start)
+            self.i += 1
+            return {'type': 'formula', 'latex': '', 'number': None,
+                    'props': {}, 'star': False, 'line': start}
+        rest = line[m.end():]
+        close = '</公式>'
+        raw_parts = []
+        pos = rest.find(close)
+        if pos != -1:
+            raw_parts.append(rest[:pos])
+            self.i += 1
+        else:
+            raw_parts.append(rest)
+            self.i += 1
+            closed = False
+            while not self.eof():
+                ln = self.cur()
+                p = ln.find(close)
+                if p != -1:
+                    raw_parts.append(ln[:p])
+                    self.i += 1
+                    closed = True
+                    break
+                raw_parts.append(ln)
+                self.i += 1
+            if not closed:
+                error('<公式> 未闭合（第%d行开始，缺少 </公式>）' % start, start)
+        latex, number = parse_formula_content('\n'.join(raw_parts))
+        if not latex:
+            error('公式 内容为空', start)
+        return {'type': 'formula', 'latex': latex, 'number': number,
+                'props': {}, 'star': False, 'line': start}
+
     # ---- 段落内联 ----
     def parse_inline(self, line, lineno=None):
         toks = tokenize(line)
@@ -758,6 +1486,10 @@ class Parser:
         cur = {}
         stack = []
         for k, v in toks:
+            if k == 'formula':
+                latex, number = parse_formula_content(v)
+                runs.append({'formula': {'latex': latex, 'number': number}})
+                continue
             if k == 'text':
                 if v != '':
                     runs.append({'text': v, 'props': dict(cur)})
@@ -923,6 +1655,10 @@ class Parser:
             return False
 
         for idx, (k, v) in enumerate(toks):
+            if k == 'formula':
+                latex, number = parse_formula_content(v)
+                runs.append({'formula': {'latex': latex, 'number': number}})
+                continue
             if k == 'text':
                 if v != '':
                     runs.append({'text': v, 'props': dict(cur)})
@@ -1018,6 +1754,13 @@ class Parser:
 
 
 def split_cells(content):
+    spans = []
+
+    def _hold(m):
+        spans.append(m.group(0))
+        return '\x02%d\x02' % (len(spans) - 1)
+
+    content = re.sub(r'<公式\s*>.*?</公式>', _hold, content, flags=re.S)
     content = content.replace('\\|', '\x00')
     parts = content.split('|')
     # 去掉首尾空
@@ -1025,7 +1768,12 @@ def split_cells(content):
         parts = parts[1:]
     if parts and parts[-1].strip() == '':
         parts = parts[:-1]
-    return [p.replace('\x00', '|').strip() for p in parts]
+    out = []
+    for p in parts:
+        p = p.replace('\x00', '|')
+        p = re.sub(r'\x02(\d+)\x02', lambda m: spans[int(m.group(1))], p)
+        out.append(p.strip())
+    return out
 
 
 def parse_merge(tag):
@@ -1458,6 +2206,8 @@ class Renderer:
         for child in node.get('children', []):
             if child['type'] == 'para':
                 self.render_para(container, child, base)
+            elif child['type'] == 'formula':
+                self.render_formula(container, child, base)
 
     # --- body 节点 ---
     def render_body_node(self, node):
@@ -1466,6 +2216,8 @@ class Renderer:
             self.render_block(self.doc, node, None)
         elif t == 'para':
             self.render_para(self.doc, node, dict(PRESETS.get('正文', {})))
+        elif t == 'formula':
+            self.render_formula(self.doc, node, None)
         elif t == 'table':
             self.render_table(self.doc, node, dict(PRESETS.get('正文', {})))
         elif t == 'list':
@@ -1503,6 +2255,8 @@ class Renderer:
             ct = child['type']
             if ct == 'para':
                 self.render_para(container, child, base)
+            elif ct == 'formula':
+                self.render_formula(container, child, base)
             elif ct == 'table':
                 self.render_table(container, child, base)
             elif ct == 'list':
@@ -1536,6 +2290,9 @@ class Renderer:
                 continue
             if run.get('columnbreak'):
                 p.add_run().add_break(WD_BREAK.COLUMN)
+                continue
+            if run.get('formula'):
+                self.append_math(p, run['formula'].get('latex', ''), run.get('line'), base)
                 continue
             if 'pagefield' in run:
                 self.add_pagefield(p, run['pagefield'], base)
@@ -1730,6 +2487,103 @@ class Renderer:
         for e in (f1, it, f2, t, f3):
             r.append(e)
 
+    # --- 公式 ---
+    def _formula_width_twips(self):
+        try:
+            sec = self.current_section()
+            w = int(sec.page_width) - int(sec.left_margin) - int(sec.right_margin)
+            if w > 0:
+                return int(round(w / 635.0))
+        except Exception:
+            pass
+        return int(round(15.0 * 567))
+
+    def _apply_mark_rpr(self, p, base):
+        rp = {k: v for k, v in (base or {}).items() if k in RUNKEYS}
+        if not rp:
+            return
+        pPr = p._p.get_or_add_pPr()
+        rPr = pPr.find(qn('w:rPr'))
+        if rPr is None:
+            rPr = OxmlElement('w:rPr')
+            pPr.append(rPr)
+        if rp.get('font'):
+            rf = OxmlElement('w:rFonts')
+            rf.set(qn('w:ascii'), rp['font'])
+            rf.set(qn('w:hAnsi'), rp['font'])
+            rPr.append(rf)
+        if rp.get('size_pt'):
+            sz = OxmlElement('w:sz')
+            sz.set(qn('w:val'), str(int(round(rp['size_pt'] * 2))))
+            rPr.append(sz)
+            szcs = OxmlElement('w:szCs')
+            szcs.set(qn('w:val'), str(int(round(rp['size_pt'] * 2))))
+            rPr.append(szcs)
+        if rp.get('color'):
+            c = OxmlElement('w:color')
+            c.set(qn('w:val'), rp['color'])
+            rPr.append(c)
+
+    def append_math(self, p, latex, lineno=None, base=None):
+        if not latex:
+            return
+        om = latex_to_omml(latex, lineno)
+        rp = {k: v for k, v in (base or {}).items() if k in RUNKEYS}
+        if rp.get('size_pt') or rp.get('color'):
+            for mr in om.iter(qn('m:r')):
+                rpr = mr.find(qn('w:rPr'))
+                if rpr is None:
+                    rpr = OxmlElement('w:rPr')
+                    mt = mr.find(qn('m:t'))
+                    if mt is not None:
+                        mr.insert(list(mr).index(mt), rpr)
+                    else:
+                        mr.append(rpr)
+                if rp.get('size_pt'):
+                    for tag in ('w:sz', 'w:szCs'):
+                        sz = OxmlElement(tag)
+                        sz.set(qn('w:val'), str(int(round(rp['size_pt'] * 2))))
+                        rpr.append(sz)
+                if rp.get('color') and rp['color'] not in ('NONE', 'auto'):
+                    c = OxmlElement('w:color')
+                    c.set(qn('w:val'), rp['color'])
+                    rpr.append(c)
+        p._p.append(om)
+
+    def render_formula(self, container, node, base):
+        eff = {} if node.get('star') else dict(base or {})
+        eff.update(node.get('props') or {})
+        p = container.add_paragraph()
+        self.apply_para_props(p, eff)
+        self._apply_mark_rpr(p, eff)
+        latex = node.get('latex', '')
+        number = node.get('number')
+        if number:
+            if not eff.get('align'):
+                p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+            width = self._formula_width_twips()
+            pPr = p._p.get_or_add_pPr()
+            tabs = pPr.find(qn('w:tabs'))
+            if tabs is None:
+                tabs = OxmlElement('w:tabs')
+                pPr.append(tabs)
+            for val, pos in (('center', width // 2), ('right', width)):
+                t = OxmlElement('w:tab')
+                t.set(qn('w:val'), val)
+                t.set(qn('w:pos'), str(pos))
+                tabs.append(t)
+            p.add_run().add_tab()
+            self.append_math(p, latex, node.get('line'), eff)
+            r2 = p.add_run()
+            r2.add_tab()
+            r2.add_text('（%s）' % number)
+            self.apply_run(r2, {k: v for k, v in eff.items() if k in RUNKEYS},
+                           eff.get('size_pt', 12))
+        else:
+            if not eff.get('align'):
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            self.append_math(p, latex, node.get('line'), eff)
+
     # --- 水平线 ---
     def render_hr(self, container):
         p = container.add_paragraph()
@@ -1767,6 +2621,9 @@ class Renderer:
             for run in runs:
                 if run.get('break'):
                     p.add_run().add_break(WD_BREAK.LINE); continue
+                if run.get('formula'):
+                    self.append_math(p, run['formula'].get('latex', ''), run.get('line'), b)
+                    continue
                 rp = {k: v for k, v in b.items() if k in RUNKEYS}
                 rp.update({k: v for k, v in run.get('props', {}).items() if k in RUNKEYS})
                 r = p.add_run(run.get('text', ''))
@@ -2020,6 +2877,9 @@ class Renderer:
         for run in runs:
             if run.get('break'):
                 p.add_run().add_break(WD_BREAK.LINE); continue
+            if run.get('formula'):
+                self.append_math(p, run['formula'].get('latex', ''), run.get('line'), base)
+                continue
             rp = {k: v for k, v in base.items() if k in RUNKEYS}
             rp.update({k: v for k, v in run.get('props', {}).items() if k in RUNKEYS})
             if bold:
