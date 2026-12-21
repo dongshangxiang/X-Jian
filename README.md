@@ -8,8 +8,6 @@ X-Jian（`.xjian`）是一种轻量级纯文本标记语言，把纯文本直接
 
 **语言设计者：东上相** ｜ license: BSD 3-Clause（与 Markdown 相同）
 
-**源码仓库**：[github.com/dongshangxiang/X-Jian](https://github.com/dongshangxiang/X-Jian) ｜ **在线体验**：[xjian.xiangku.top](https://xjian.xiangku.top/)
-
 ---
 
 ## 30 秒
@@ -58,16 +56,16 @@ docx2xjian 我的报告.docx -o 我的报告.xjian
 
 ## 效果图
 
-以下页面均由 `xjian2docx` 从 `.xjian` 直接编译并渲染（示例文档的作者姓名与单位已隐去）。
-
 <p align="center">
-  <img src="docs/screenshots/p1-page1.png" width="32%" alt="论文首页：页眉、标题、摘要、关键词与章节标题">
-  <img src="docs/screenshots/p1-page2.png" width="32%" alt="三线表、ROC 曲线图与图注">
-  <img src="docs/screenshots/p2-page3.png" width="32%" alt="多图排版：分组柱状图与箱线图">
+  <img src="docs/screenshots/p1-page1.png" width="46%" alt="论文首页：页眉、标题、摘要、关键词与章节标题">
+  <img src="docs/screenshots/p1-page2.png" width="46%" alt="三线表、ROC 曲线图与图注">
 </p>
 <p align="center">
-  <img src="docs/screenshots/p3-page2.png" width="32%" alt="流程图与三线表">
-  <img src="docs/screenshots/p3-page3.png" width="32%" alt="精确率-召回率曲线与固定假阳性率召回率柱状图">
+  <img src="docs/screenshots/p2-page3.png" width="46%" alt="多图排版：分组柱状图与箱线图">
+  <img src="docs/screenshots/p3-page2.png" width="46%" alt="流程图与三线表">
+</p>
+<p align="center">
+  <img src="docs/screenshots/p3-page3.png" width="46%" alt="精确率-召回率曲线与固定假阳性率召回率柱状图">
 </p>
 
 ## 为什么再造一门语言
@@ -89,7 +87,7 @@ X-Jian 补的是中间这层——**版式完整、纯文本、可 diff、可被
 
 | 方式 | 做法 |
 | --- | --- |
-| 在线体验 | [工作台](https://xjian.xiangku.top/editor.html) 在线编译 / 反编译；[MCP 接入](https://xjian.xiangku.top/mcp.html)（端点 `https://xjian.xiangku.top/api/mcp`） |
+| 在线体验 | [工作台](https://xjian.xiangku.top/editor.html) ｜ [MCP 接入](https://xjian.xiangku.top/mcp.html)（端点 `https://xjian.xiangku.top/api/mcp`） |
 | 免装 Python | 下载 [Releases](../../releases) 中的 `xjian2docx.exe` / `docx2xjian.exe` |
 | 源码 | `pip install python-docx lxml`，直接运行 `src/*.py`（Python 3.11+） |
 | 给 AI 用 | 把 `skills/x-jian/` 放到 agent 的 skills 目录（opencode / Claude Code 均可），`SKILL.md` 内嵌完整语法规范 |
@@ -138,7 +136,7 @@ X-Jian/
 │  └─ docx2xjian.py        反编译器
 ├─ skills/x-jian/SKILL.md  给 AI agent 的技能，内嵌完整规范
 ├─ docs/SPEC.md            语法规范（唯一口径）
-├─ docs/screenshots/       效果图（README 展示用）
+├─ docs/screenshots/       效果图
 ├─ samples/                真实文档往返样例（源 docx / xjian / 往返 docx）
 ├─ bin/                    打包出的 exe（随 Releases 发布）
 ├─ build_exe.bat           一键打包
