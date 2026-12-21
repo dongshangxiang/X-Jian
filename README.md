@@ -8,6 +8,8 @@ X-Jian（`.xjian`）是一种轻量级纯文本标记语言，把纯文本直接
 
 **语言设计者：东上相** ｜ license: BSD 3-Clause（与 Markdown 相同）
 
+**源码仓库**：[github.com/dongshangxiang/X-Jian](https://github.com/dongshangxiang/X-Jian) ｜ **在线体验**：[xjian.xiangku.top](https://xjian.xiangku.top/)
+
 ---
 
 ## 30 秒
@@ -73,6 +75,7 @@ X-Jian 补的是中间这层——**版式完整、纯文本、可 diff、可被
 
 | 方式 | 做法 |
 | --- | --- |
+| 在线体验 | [工作台](https://xjian.xiangku.top/editor.html) 在线编译 / 反编译；[MCP 接入](https://xjian.xiangku.top/mcp.html)（端点 `https://xjian.xiangku.top/api/mcp`） |
 | 免装 Python | 下载 [Releases](../../releases) 中的 `xjian2docx.exe` / `docx2xjian.exe` |
 | 源码 | `pip install python-docx lxml`，直接运行 `src/*.py`（Python 3.11+） |
 | 给 AI 用 | 把 `skills/x-jian/` 放到 agent 的 skills 目录（opencode / Claude Code 均可），`SKILL.md` 内嵌完整语法规范 |
@@ -115,7 +118,7 @@ docx2xjian report.docx -o out/report.xjian --assets out/imgs
 ## 项目结构
 
 ```
-x-jian/
+X-Jian/
 ├─ src/
 │  ├─ xjian2docx.py        编译器（python-docx + lxml）
 │  └─ docx2xjian.py        反编译器
