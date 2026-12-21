@@ -1,4 +1,4 @@
 X-Jian 语言规范 (docs/SPEC.md) 及技能文件 (skills/)
-与 X-Jian 的实现代码采用同一协议：BSD 3-Clause License（与 Markdown 相同，含第 4 条署名要求）。
+与 X-Jian 的实现代码采用同一协议：BSD 3-Clause License（含第 4 条署名要求）。
 可以自由使用、修改、再分发、商用，但必须署名：X-Jian 由东上相（Dong Shangxiang）设计。
 全文见 LICENSE。

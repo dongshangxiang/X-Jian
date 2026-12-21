@@ -10,8 +10,8 @@ This product includes software and a language specification developed by
 
 Attribution (required)
 ----------------------
-X-Jian is released under the BSD 3-Clause License, the same license as
-Markdown, with an explicit attribution clause (see LICENSE). You may use,
+X-Jian is released under the BSD 3-Clause License with an explicit
+attribution clause (see LICENSE). You may use,
 modify, redistribute and sell X-Jian freely, but anything that uses it —
 the language, its specification (docs/SPEC.md), its skill files (skills/),
 or the reference implementation (src/) — must keep the copyright notice

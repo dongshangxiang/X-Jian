@@ -6,7 +6,7 @@ X-Jian（`.xjian`）是一种轻量级纯文本标记语言，把纯文本直接
 
 > **X-Jian** is a minimal, plain-text markup language for Word documents — designed for both humans and AI agents. One `.xjian` file compiles straight to a typeset `.docx`, covering what Markdown cannot express and what JSON/XML/HTML express at far too high a cost.
 
-**语言设计者：东上相** ｜ license: BSD 3-Clause（与 Markdown 相同）
+**语言设计者：东上相** ｜ license: BSD 3-Clause
 
 ---
 
@@ -154,12 +154,12 @@ X-Jian/
 
 X-Jian 的语法、`.xjian` 扩展名与语义定义由 **东上相** 设计。
 
-如果你在论文、产品或衍生项目里使用它，请按 [CITATION.cff](CITATION.cff) 引用。X-Jian 采用与 Markdown 相同的 **BSD 3-Clause** 协议，并加了明确的署名条款：**可以随便用、随便改、随便商用，但必须署名「X-Jian 由东上相设计」**（文档、关于页等合理位置即可）。
+如果你在论文、产品或衍生项目里使用它，请按 [CITATION.cff](CITATION.cff) 引用。X-Jian 采用 **BSD 3-Clause** 协议，并加了明确的署名条款：**可以随便用、随便改、随便商用，但必须署名「X-Jian 由东上相设计」**（文档、关于页等合理位置即可）。
 
 ## License
 
 | 对象 | 许可 |
 | --- | --- |
-| 全部（代码 `src/`、规范 `docs/SPEC.md`、`skills/`） | [BSD 3-Clause + 署名条款](LICENSE)（与 Markdown 相同） |
+| 全部（代码 `src/`、规范 `docs/SPEC.md`、`skills/`） | [BSD 3-Clause + 署名条款](LICENSE) |
 
 衍生作品可以自由使用、修改与商用，但**必须署名东上相为 X-Jian 的作者与设计者**，且不得声称自己是 X-Jian 的设计者或官方实现——见 [NOTICE](NOTICE)。
